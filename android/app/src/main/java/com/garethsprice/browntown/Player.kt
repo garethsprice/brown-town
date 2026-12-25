@@ -14,7 +14,7 @@ data class PlayerState(
     val isPlaying: Boolean = false,
     /** Interrupted or retrying, and due to carry on by itself. Stop cancels it. */
     val isWaiting: Boolean = false,
-    val phrase: String = "Ready when you are.",
+    val phrase: String = READY,
     val tone: Float = Tone.STANDARD,
     /** The setting. [isListening] says whether the microphone is really in use. */
     val matchesRoom: Boolean = false,
@@ -41,6 +41,8 @@ data class PlayerState(
             }
         }
 }
+
+const val READY = "Ready when you are."
 
 /** What the screen shows and asks for. [NoiseService] does the playing. */
 object Player {

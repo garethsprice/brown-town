@@ -265,6 +265,7 @@ class NoiseService : LifecycleService() {
     }
 
     private fun stop() {
+        Player.update { if (it.isWaiting) it.copy(phrase = READY) else it }
         engine?.fadeOut() // It finishes the fade by itself.
         engine = null
         halt()
