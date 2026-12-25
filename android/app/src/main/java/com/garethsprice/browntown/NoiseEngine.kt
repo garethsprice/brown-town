@@ -16,15 +16,24 @@ import kotlin.random.Random
 
 /**
  * One run of the noise, from fade in to fade out. Make a new one for each run.
- * With a [follower] it also listens to the room; without, it plays at a steady level.
+ * With a [follower] it also listens to the room; without, it plays steadily at [steadyLevel] dB.
  */
 class NoiseEngine(
     private val context: Context,
     private val follower: RoomFollower?,
-    @Volatile var tone: Float,
+    private val steadyLevel: Float,
+    tone: Float,
     private val onRoom: (target: Float, isLearning: Boolean) -> Unit,
+    private val onDeaf: () -> Unit,
     private val onFailure: () -> Unit,
 ) {
+    @Volatile var tone = tone
+        set(value) {
+            if (value == field) return
+            field = value
+            follower?.relearn()
+        }
+
     @Volatile private var isOn = true
     @Volatile private var isCut = false
     @Volatile private var target = RoomFollower.START_LEVEL
@@ -94,7 +103,7 @@ class NoiseEngine(
         val leftGaps = GapFilter(rate)
         val rightGaps = GapFilter(rate)
         val curve = GentleCurve(RoomFollower.START_LEVEL)
-        var volume = if (listening) linearGain(RoomFollower.START_LEVEL) else 1f
+        var volume = if (listening) linearGain(RoomFollower.START_LEVEL) else linearGain(steadyLevel)
         val fade = Fade(rate, FADE_SECONDS)
         var currentTone = tone
         val block = FloatArray(BLOCK * 2)
@@ -175,6 +184,8 @@ class NoiseEngine(
     private fun listen(record: AudioRecord, follower: RoomFollower) {
         val meter = RoomMeter(RATE.toDouble())
         val samples = FloatArray(RATE / 10)
+        val audio = context.getSystemService(AudioManager::class.java)
+        var phoneVolume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
         while (isOn) {
             val count = record.read(samples, 0, samples.size, AudioRecord.READ_BLOCKING)
             if (count < 0) {
@@ -183,8 +194,18 @@ class NoiseEngine(
                 break
             }
             if (count == 0) continue
+            val volumeNow = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            if (volumeNow != phoneVolume) {
+                phoneVolume = volumeNow
+                follower.relearn()
+            }
             target = follower.update(meter.process(samples, count), count.toDouble() / RATE)
             if (isOn) onRoom(target, follower.isLearning)
+            if (isOn && follower.isDeaf) {
+                Log.w(TAG, "The microphone delivers only silence")
+                onDeaf()
+                break
+            }
         }
         runCatching { record.stop() }
         record.release()

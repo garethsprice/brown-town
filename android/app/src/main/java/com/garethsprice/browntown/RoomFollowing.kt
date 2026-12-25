@@ -96,6 +96,8 @@ class RoomMeter(sampleRate: Double) {
 /** Decides how loud the noise should be, from what the room is doing. */
 class RoomFollower {
     private var elapsed = 0.0
+    private var settle = SETTLE_SECONDS
+    private var silentFor = 0.0
     private val learned = mutableListOf<FloatArray>()
     private var usual: FloatArray? = null
     private var target = START_LEVEL
@@ -106,11 +108,33 @@ class RoomFollower {
 
     val isLearning get() = usual == null
 
+    /** The microphone has delivered nothing at all for a while. */
+    val isDeaf get() = silentFor >= DEAF_SECONDS
+
+    /**
+     * Call when our own sound changes: the phone's volume, or the tone. What leaks
+     * back into the gaps changes too, and must not pass for a change in the room.
+     */
+    @Synchronized
+    fun relearn() {
+        // If we had turned up, ease back down first, or we'd learn our own echo.
+        settle = if (target > START_LEVEL + 1) HOLD_SECONDS else SETTLE_SECONDS
+        elapsed = 0.0
+        learned.clear()
+        usual = null
+        recent.clear()
+        target = START_LEVEL
+    }
+
     /** Returns the level to move towards, in dB below full level. */
     @Synchronized
     fun update(room: FloatArray, seconds: Double): Float {
         // Pure silence means the system has muted the microphone, not a quiet room.
-        if (room.all { it <= RoomMeter.SILENCE + 1 }) return target
+        if (room.all { it <= RoomMeter.SILENCE + 1 }) {
+            silentFor += seconds
+            return target
+        }
+        silentFor = 0.0
         val usual = usual ?: return learn(room, seconds)
 
         val change = room.indices.maxOf { room[it] - usual[it] }
@@ -127,8 +151,8 @@ class RoomFollower {
 
     private fun learn(room: FloatArray, seconds: Double): Float {
         elapsed += seconds
-        if (elapsed > SETTLE_SECONDS) learned += room
-        if (elapsed >= SETTLE_SECONDS + LEARN_SECONDS) {
+        if (elapsed > settle) learned += room
+        if (elapsed >= settle + LEARN_SECONDS) {
             // A low reading, not the average, so one bump doesn't count as normal.
             usual = FloatArray(room.size) { band ->
                 learned.map { it[band] }.sorted()[learned.size / 3]
@@ -151,6 +175,8 @@ class RoomFollower {
         private const val LEARN_SECONDS = 2.0
         /** Remembers the loudest recent moment, so it doesn't pump between snores. */
         private const val HOLD_SECONDS = 20.0
+        /** How long a dead microphone may deliver nothing before we give up on it. */
+        private const val DEAF_SECONDS = 10.0
         /** Ignores changes this small (dB). */
         private const val DEAD_BAND = 4f
         /** Must stay below 1: then, even if it hears itself, it settles back down. */

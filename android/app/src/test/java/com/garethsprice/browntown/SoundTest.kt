@@ -69,7 +69,10 @@ class SoundTest {
     }
 
     /** Plays into a made-up room and feeds the microphone back in. */
-    private fun simulate(seconds: Int, echo: Float, room: (Double) -> Float): FloatArray {
+    private fun simulate(
+        seconds: Int, echo: Float, volumeUpAt: Int = -1, volumeUpBy: Float = 0f, room: (Double) -> Float,
+    ): FloatArray {
+        var loudness = echo
         val noise = BrownNoiseGenerator(rate, 11)
         val outside = BrownNoiseGenerator(rate, 99, 1f)
         val gaps = GapFilter(rate)
@@ -79,8 +82,12 @@ class SoundTest {
         var target = RoomFollower.START_LEVEL
         val mic = FloatArray(4_800)
         return FloatArray(seconds * 10) { step ->
+            if (step == volumeUpAt * 10) {
+                loudness *= linearGain(volumeUpBy)
+                follower.relearn()
+            }
             val level = curve.advance(target, 0.1)
-            val gain = linearGain(level) * echo
+            val gain = linearGain(level) * loudness
             val outsideGain = room(step / 10.0) / BrownNoiseGenerator.TARGET_RMS
             for (i in mic.indices) mic[i] = gaps.process(noise.next()) * gain + outside.next() * outsideGain
             target = follower.update(meter.process(mic), 0.1)
@@ -111,8 +118,61 @@ class SoundTest {
         }
     }
 
-    @Test fun mutedMicrophoneChangesNothing() {
-        val levels = simulate(40, 0f) { if (it < 20) 0.003f else 0f }
-        for (level in levels) assertEquals(RoomFollower.START_LEVEL, level, 1.5f)
+    /** Turning the phone up makes our echo louder. That isn't the room. */
+    @Test fun turningThePhoneUpIsNotTheRoom() {
+        for (up in listOf(6f, 10f, 15f)) {
+            val levels = simulate(120, 0.1f, 8, up) { 0.0001f }
+            assertTrue("+$up dB", levels.max() < RoomFollower.START_LEVEL + 1.5f)
+            // While it is still turned up from an earlier noise, too.
+            val after = simulate(200, 0.1f, 20, up) { if (it >= 10 && it < 13) 0.2f else 0.0001f }
+            assertEquals("+$up dB", RoomFollower.START_LEVEL, after.last(), 2f)
+        }
+    }
+
+    @Test fun stillCoversNoiseAfterTurningThePhoneUp() {
+        val levels = simulate(40, 0.1f, 8, 10f) { if (it >= 20) 0.06f else 0.003f }
+        assertTrue(levels[220] > -5)
+    }
+
+    @Test fun bumpWhileLearningIsIgnored() {
+        val levels = simulate(40, 0.1f) { if ((it >= 2.8 && it < 3) || it > 15) 0.06f else 0.003f }
+        assertTrue(levels[180] > -5)
+    }
+
+    private val quiet = floatArrayOf(-70f, -70f, -70f)
+
+    /** A follower that has learned a quiet room. */
+    private fun settledFollower() = RoomFollower().apply {
+        repeat(50) { update(quiet, 0.1) }
+        assertTrue(!isLearning)
+    }
+
+    @Test fun holdsForTwentySecondsAndNeverPassesFullLevel() {
+        val follower = settledFollower()
+        assertEquals(0f, follower.update(floatArrayOf(-10f, -70f, -70f), 0.1), 0f)
+        repeat(195) { assertEquals(0f, follower.update(quiet, 0.1), 0f) }
+        repeat(10) { follower.update(quiet, 0.1) }
+        assertEquals(RoomFollower.START_LEVEL, follower.update(quiet, 0.1), 0f)
+    }
+
+    @Test fun mutedMicrophoneIsNotAQuietRoom() {
+        val follower = settledFollower()
+        val muted = FloatArray(3) { RoomMeter.SILENCE }
+        repeat(95) { assertEquals(RoomFollower.START_LEVEL, follower.update(muted, 0.1), 0f) }
+        assertTrue(!follower.isDeaf)
+        repeat(300) { assertEquals(RoomFollower.START_LEVEL, follower.update(muted, 0.1), 0f) }
+        assertTrue(follower.isDeaf)
+        follower.update(quiet, 0.1)
+        assertTrue(!follower.isDeaf)
+    }
+
+    @Test fun curveNeverOvershoots() {
+        val curve = GentleCurve(-12f)
+        repeat(5) { curve.advance(0f, 0.08) }
+        val turning = curve.level
+        repeat(2_000) {
+            val level = curve.advance(-12f, 0.08)
+            assertTrue(level <= turning && level >= -12.001f)
+        }
     }
 }

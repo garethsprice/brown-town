@@ -45,6 +45,10 @@ class NoiseService : LifecycleService() {
     private var resumeAfterInterruption = false
     private var lastFailure = 0L
 
+    /** Whether Android lets us use the microphone for this run, screen off included. */
+    private var canListen = false
+    private var retry: Runnable? = null
+
     override fun onCreate() {
         super.onCreate()
         Player.load(this)
@@ -118,6 +122,7 @@ class NoiseService : LifecycleService() {
     // Starting and stopping
 
     private fun play() {
+        val wasInterrupted = resumeAfterInterruption
         follower = RoomFollower()
         Player.update {
             it.copy(
@@ -126,17 +131,27 @@ class NoiseService : LifecycleService() {
             )
         }
         // Android insists on this straight after the service starts.
-        val canListen = goForeground(Player.state.value.matchesRoom)
+        try {
+            canListen = goForeground(Player.state.value.matchesRoom)
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Not allowed to start in the background", e)
+            stop()
+            Player.update { it.copy(phrase = "Open Brown Town and press play to start.") }
+            return
+        }
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             halt()
             Player.update { it.copy(phrase = "Another app is using the sound right now. Try again after.") }
-            leaveForeground()
+            // Pressing play during a call shouldn't stop us starting again after it.
+            if (wasInterrupted) resumeAfterInterruption = true else leaveForeground()
             return
         }
-        startEngine(canListen)
+        startEngine()
     }
 
-    private fun startEngine(canListen: Boolean) {
+    /** Carries on after something else stopped the sound, trying again if it must. */
+    private fun startEngine(retriesLeft: Int = 0) {
+        cancelRetry()
         engine?.fadeOut() // Any old run fades out while the new one fades in.
         engine = null
         resumeAfterInterruption = false
@@ -145,7 +160,7 @@ class NoiseService : LifecycleService() {
         try {
             if (wantsRoom && canListen) {
                 listening = try {
-                    engine = newEngine(follower).also { it.start() }
+                    engine = newEngine(follower, 0f).also { it.start() }
                     true
                 } catch (e: Exception) {
                     Log.w(TAG, "No microphone", e)
@@ -153,13 +168,22 @@ class NoiseService : LifecycleService() {
                 }
             }
             // Sleep comes first: without a microphone, play at a steady level.
-            if (!listening) engine = newEngine(null).also { it.start() }
+            // At the quieter level you set your volume for, not suddenly at full level.
+            if (!listening) {
+                engine = newEngine(null, if (wantsRoom) RoomFollower.START_LEVEL else 0f).also { it.start() }
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Couldn't start", e)
             engine = null
             halt()
             Player.update { it.copy(phrase = "Couldn't start the noise. ${e.message.orEmpty()}") }
-            leaveForeground()
+            if (retriesLeft > 0) {
+                val delay = 1_000L shl (RETRIES - retriesLeft)
+                retry = Runnable { startEngine(retriesLeft - 1) }.also { main.postDelayed(it, delay) }
+                wakeLock.acquire()
+            } else {
+                leaveForeground()
+            }
             return
         }
         wakeLock.acquire()
@@ -177,14 +201,28 @@ class NoiseService : LifecycleService() {
         showState()
     }
 
-    private fun newEngine(follower: RoomFollower?): NoiseEngine {
+    private fun cancelRetry() {
+        retry?.let(main::removeCallbacks)
+        retry = null
+    }
+
+    private fun newEngine(follower: RoomFollower?, steadyLevel: Float): NoiseEngine {
         lateinit var made: NoiseEngine
         made = NoiseEngine(
             context = this,
             follower = follower,
+            steadyLevel = steadyLevel,
             tone = Player.state.value.tone,
             onRoom = { target, isLearning ->
                 Player.update { it.copy(target = target, isLearning = isLearning) }
+            },
+            onDeaf = {
+                main.post {
+                    if (engine === made) {
+                        canListen = false
+                        startEngine(RETRIES)
+                    }
+                }
             },
             onFailure = { main.post { if (engine === made) recover() } },
         )
@@ -199,7 +237,8 @@ class NoiseService : LifecycleService() {
         engine?.fadeOut()
         engine = null
         // Failing again straight away: drop the microphone rather than loop.
-        startEngine(canListen = !tooSoon)
+        if (tooSoon) canListen = false
+        startEngine(RETRIES)
     }
 
     private fun stop() {
@@ -212,6 +251,7 @@ class NoiseService : LifecycleService() {
 
     /** Ends the sound but stays in the foreground, in case we carry on soon. */
     private fun halt() {
+        cancelRetry()
         engine?.cut()
         engine = null
         resumeAfterInterruption = false
@@ -229,7 +269,7 @@ class NoiseService : LifecycleService() {
                 halt()
                 resumeAfterInterruption = true
             }
-            AudioManager.AUDIOFOCUS_GAIN -> if (resumeAfterInterruption) startEngine(canListen = true)
+            AudioManager.AUDIOFOCUS_GAIN -> if (resumeAfterInterruption) startEngine(RETRIES)
         }
     }
 
@@ -322,5 +362,6 @@ class NoiseService : LifecycleService() {
         private const val TAG = "BrownTown"
         private const val CHANNEL = "playing"
         private const val NOTIFICATION = 1
+        private const val RETRIES = 6 // About a minute in all.
     }
 }
