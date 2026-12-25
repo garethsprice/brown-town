@@ -13,10 +13,9 @@ private struct Controls {
 }
 
 /// How loud to play, and whether to follow the room.
-enum NoiseMode {
-    case steady
-    /// Match the room without a microphone: steady, at the level it starts from.
-    case steadyLow
+enum NoiseMode: Equatable {
+    /// In dB below full level.
+    case steady(level: Float)
     case matchRoom
 
     var isListening: Bool { self == .matchRoom }
@@ -43,7 +42,7 @@ final class NoiseEngine {
     private let controls = OSAllocatedUnfairLock(initialState: Controls())
     private let follower = OSAllocatedUnfairLock(initialState: RoomFollower())
     private var engine: AVAudioEngine?
-    private var mode = NoiseMode.steady
+    private var mode = NoiseMode.steady(level: 0)
 
     var isRunning: Bool { engine?.isRunning ?? false }
 
@@ -58,6 +57,7 @@ final class NoiseEngine {
     func start(_ mode: NoiseMode) throws {
         if !isRunning || mode != self.mode {
             discard()
+            forgetRoom() // A new run starts quiet, whatever we heard before.
             let engine = AVAudioEngine()
             connectNoise(to: engine, mode: mode)
             if mode.isListening { try connectMicrophone(to: engine) }
@@ -83,7 +83,7 @@ final class NoiseEngine {
         ownSoundChanged()
     }
 
-    /// The phone's volume or the tone changed, so what the microphone hears of us did too.
+    /// The phone's volume, the output or the tone changed, so what the microphone hears of us did too.
     func ownSoundChanged() {
         follower.withLock { $0.relearn() }
     }
@@ -123,7 +123,8 @@ final class NoiseEngine {
         var leftGaps = GapFilter(sampleRate: rate)
         var rightGaps = GapFilter(sampleRate: rate)
         var curve = GentleCurve(level: RoomFollower.startLevel)
-        var volume: Float = mode == .steady ? 1 : linearGain(decibels: RoomFollower.startLevel)
+        var volume = linearGain(decibels: RoomFollower.startLevel)
+        if case .steady(let level) = mode { volume = linearGain(decibels: level) }
         var fade = Fade(sampleRate: rate, seconds: fadeSeconds)
         var current = Controls()
 

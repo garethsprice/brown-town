@@ -9,7 +9,9 @@ final class Player: ObservableObject {
     static let shared = Player()
 
     @Published private(set) var isPlaying = false
-    @Published private(set) var phrase = "Ready when you are."
+    /// Interrupted or retrying, and due to carry on by itself. Stop cancels it.
+    @Published private(set) var isWaiting = false
+    @Published private(set) var phrase = Player.ready
     @Published private(set) var errorMessage: String?
     @Published var tone: Float {
         didSet {
@@ -24,6 +26,7 @@ final class Player: ObservableObject {
     @Published private var room = NoiseEngine.RoomReading()
     @Published private var roomNotice: String?
 
+    private static let ready = "Ready when you are."
     private static let toneKey = "tone"
     private static let noMicrophone =
         "Can't use the microphone right now, so the volume is staying steady."
@@ -41,7 +44,7 @@ final class Player: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 self.room = reading
-                if reading.isDeaf, self.isListening { self.giveUpListening() }
+                if reading.isDeaf, self.isListening, self.isPlaying { self.giveUpListening() }
             }
         }
         setUpRemoteCommands()
@@ -52,18 +55,19 @@ final class Player: ObservableObject {
     }
 
     func toggle() {
-        isPlaying ? stop() : play()
+        isPlaying || isWaiting ? stop() : play()
     }
 
     func play() {
         guard !isPlaying else { return }
-        noise.forgetRoom()
+        room = NoiseEngine.RoomReading()
         do {
             try startAudio()
             phrase = LaunchPhrases.random()
         } catch {
             // A failed start is always shown, never a silent "playing" screen.
             errorMessage = "Couldn't start the noise. \(error.localizedDescription)"
+            isWaiting = resumeAfterInterruption // A call may still be going on.
         }
         updateNowPlaying()
     }
@@ -71,6 +75,8 @@ final class Player: ObservableObject {
     func stop() {
         resumeAfterInterruption = false
         errorMessage = nil
+        if isWaiting { phrase = Self.ready }
+        isWaiting = false
         transition?.cancel() // A retry may be waiting.
         guard isPlaying else { return }
         isPlaying = false
@@ -118,7 +124,6 @@ final class Player: ObservableObject {
         guard on != matchesRoom else { return }
         matchesRoom = on
         UserDefaults.standard.set(on, forKey: Self.roomKey)
-        noise.forgetRoom()
         guard isPlaying else { return }
         // Fade out, swap the audio setup, fade back in.
         transition?.cancel()
@@ -144,29 +149,32 @@ final class Player: ObservableObject {
                 roomNotice = Self.noMicrophone
             }
         }
-        // At the quieter level they set their volume for, not suddenly at full level.
-        if !isListening { try startSteady(matchesRoom ? .steadyLow : .steady) }
+        if !isListening { try startSteady(level: matchesRoom ? fallbackLevel : RoomFollower.loudest) }
         isPlaying = true
+        isWaiting = false
         errorMessage = nil
     }
+
+    /// Without the microphone, never louder than what they were hearing.
+    private var fallbackLevel: Float { min(room.target, RoomFollower.startLevel) }
 
     /// The microphone runs but delivers nothing, so stop relying on it.
     private func giveUpListening() {
         isListening = false
         do {
-            try startSteady(.steadyLow)
+            try startSteady(level: fallbackLevel)
             roomNotice = Self.noMicrophone
         } catch {
             restart()
         }
     }
 
-    private func startSteady(_ mode: NoiseMode) throws {
+    private func startSteady(level: Float) throws {
         let session = AVAudioSession.sharedInstance()
         // .playback carries on with the screen locked and the silent switch on.
         try session.setCategory(.playback, mode: .default)
         try session.setActive(true)
-        try noise.start(mode)
+        try noise.start(.steady(level: level))
     }
 
     private func startListening() throws {
@@ -196,18 +204,20 @@ final class Player: ObservableObject {
         transition?.cancel()
         silence()
         isPlaying = false
+        isWaiting = false
         updateNowPlaying()
     }
 
     /// Carries on after something else stopped the sound. The system may need a
     /// moment first, so it tries a few times before giving up.
-    private func restart(retryDelays: [Double] = [1, 2, 4, 8]) {
+    private func restart(retryDelays: [Double] = [1, 2, 4, 8, 10]) {
         do {
             try startAudio()
         } catch {
             halt()
             errorMessage = "The noise stopped. \(error.localizedDescription)"
             if let delay = retryDelays.first {
+                isWaiting = true
                 retry(after: delay, then: Array(retryDelays.dropFirst()))
             }
         }
@@ -235,7 +245,10 @@ final class Player: ObservableObject {
             // Headphones came out: don't play to the whole cabin, even for a fade.
             if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
                 player.resumeAfterInterruption = false
+                if player.isWaiting { player.phrase = Player.ready }
                 player.halt()
+            } else {
+                player.noise.ownSoundChanged()
             }
         }
         observe(AVAudioSession.mediaServicesWereResetNotification) { player, _ in
@@ -268,14 +281,23 @@ final class Player: ObservableObject {
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
         switch type {
         case .began:
-            guard isPlaying else { return }
+            guard isPlaying || isWaiting else { return }
             halt()
             resumeAfterInterruption = true
+            isWaiting = true
+            phrase = "Paused. Carries on after the call or alarm."
         case .ended:
             let raw = info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
             let options = AVAudioSession.InterruptionOptions(rawValue: raw)
-            if resumeAfterInterruption, options.contains(.shouldResume) { restart() }
+            guard resumeAfterInterruption else { return }
             resumeAfterInterruption = false
+            isWaiting = false
+            if options.contains(.shouldResume) {
+                phrase = LaunchPhrases.random()
+                restart()
+            } else {
+                phrase = Self.ready
+            }
         @unknown default:
             break
         }

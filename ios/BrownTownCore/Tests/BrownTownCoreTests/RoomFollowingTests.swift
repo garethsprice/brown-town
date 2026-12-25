@@ -1,6 +1,19 @@
 import XCTest
 @testable import BrownTownCore
 
+/// SplitMix64, so every run sees the same nights.
+private struct SeededRandom: RandomNumberGenerator {
+    var state: UInt64
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}
+
 final class RoomFollowingTests: XCTestCase {
     private let rate = 48_000.0
     private let block = 4_800 // 0.1 s, like the microphone delivers
@@ -9,7 +22,8 @@ final class RoomFollowingTests: XCTestCase {
     /// `echo` is how loudly the microphone hears us; `room` is the room's RMS.
     private func simulate(
         seconds: Double, echo: Float, tone: Float = Tone.standard,
-        volumeUp: (at: Double, by: Float)? = nil, room: (Double) -> Float
+        volumeUp: (at: Double, by: Float)? = nil, presses: Int = 1,
+        appKnows: Bool = true, room: (Double) -> Float
     ) -> [Float] {
         var echo = echo
         var noise = BrownNoiseGenerator(sampleRate: rate, seed: 11, tone: tone)
@@ -22,9 +36,9 @@ final class RoomFollowingTests: XCTestCase {
         var mic = [Float](repeating: 0, count: block)
         var levels: [Float] = []
         for step in 0..<Int(seconds * 10) {
-            if let volumeUp, step == Int(volumeUp.at * 10) {
-                echo *= linearGain(decibels: volumeUp.by)
-                follower.relearn()
+            if let volumeUp, (0..<presses).contains(where: { step == Int(volumeUp.at * 10) + $0 * 5 }) {
+                echo *= linearGain(decibels: volumeUp.by / Float(presses))
+                if appKnows { follower.relearn() }
             }
             let level = curve.advance(towards: target, seconds: 0.1)
             levels.append(level)
@@ -98,6 +112,91 @@ final class RoomFollowingTests: XCTestCase {
         }
     }
 
+    /// Volume buttons send several steps, and a slider sends many.
+    func testSeveralVolumeStepsActLikeOne() {
+        let room: (Double) -> Float = { ($0 >= 10 && $0 < 13) || $0 >= 100 ? 0.2 : 0.0001 }
+        let once = simulate(seconds: 110, echo: 0.3, volumeUp: (20, 6), room: room)
+        let often = simulate(seconds: 110, echo: 0.3, volumeUp: (20, 6), presses: 4, room: room)
+        XCTAssertEqual(often[990], RoomFollower.startLevel, accuracy: 1)
+        XCTAssertEqual(often.last!, once.last!, accuracy: 1)
+    }
+
+    /// Someone turns up the speaker's own knob, which the app can't see.
+    func testNoticesItsOwnEchoGrowing() {
+        for up in [Float(6), 10] {
+            let levels = simulate(seconds: 480, echo: 0.1, volumeUp: (8, up), appKnows: false) { _ in 0.0001 }
+            XCTAssertGreaterThan(levels[1_000], -9, "the problem this guards against")
+            XCTAssertEqual(levels.last!, RoomFollower.startLevel, accuracy: 1.5, "+\(up) dB")
+        }
+    }
+
+    /// A plane, say. The check may dip a little, but must not give up covering it.
+    func testKeepsCoveringNoiseThatLasts() {
+        let levels = simulate(seconds: 400, echo: 0.1) { $0 >= 10 ? 0.06 : 0.003 }
+        XCTAssertGreaterThan(levels[130...].min()!, -5)
+        XCTAssertGreaterThan(levels.last!, -1)
+    }
+
+    /// Hours of a made-up room without making the sound, so it's fast. Returns the
+    /// average level over the last ten minutes. `room` and `echo` are in dB.
+    private func hours(
+        night: Int, seconds: Int, echo: (Double) -> Double, room: (Double) -> Double
+    ) -> Double {
+        var random = SeededRandom(state: UInt64(night + 1_000))
+        var follower = RoomFollower()
+        var curve = GentleCurve(level: RoomFollower.startLevel)
+        var target = RoomFollower.startLevel
+        var heard = [0.0, 0.0, 0.0], wobble = [0.0, 0.0, 0.0]
+        var sum = 0.0
+        for step in 0..<seconds * 10 {
+            let t = Double(step) / 10
+            let level = curve.advance(towards: target, seconds: 0.1)
+            let now = pow(10, room(t) / 10) + pow(10, (echo(t) + Double(level)) / 10)
+            var reading = [Float](repeating: 0, count: 3)
+            for i in 0..<3 {
+                heard[i] += 0.33 * (now - heard[i])
+                // Narrow bands of noise never read quite steady.
+                wobble[i] = 0.8 * wobble[i] + 0.7 * .random(in: -1...1, using: &random)
+                reading[i] = Float(10 * log10(heard[i]) + wobble[i])
+            }
+            target = follower.update(room: reading, seconds: 0.1)
+            if step >= seconds * 10 - 6_000 { sum += Double(level) }
+        }
+        return sum / 6_000
+    }
+
+    /// Louder and softer all night, but never our echo. Keep covering it.
+    func testKeepsCoveringNoiseThatComesAndGoes() {
+        for swing in [0.0, 3, 6] {
+            let gaveUp = (0..<100).filter { night in
+                var random = SeededRandom(state: UInt64(night + 1))
+                var until = 0.0, level = -40.0
+                return hours(night: night, seconds: 7_200, echo: { _ in -60 }, room: { t in
+                    if t >= until {
+                        until = t + .random(in: 2...12, using: &random)
+                        level = -40 + swing * .random(in: -1...1, using: &random)
+                    }
+                    return t < 10 ? -65 : level
+                }) < -3
+            }.count
+            XCTAssertLessThanOrEqual(gaveUp, 1, "swing of \(swing) dB")
+        }
+    }
+
+    func testFindsItsOwnEchoOnAlmostEveryNight() {
+        for up in [6.0, 10, 15] {
+            let stuck = (0..<100).filter { night in
+                hours(night: night, seconds: 3_600, echo: { $0 < 8 ? -48 : -48 + up }, room: { _ in -75 }) > -10
+            }.count
+            XCTAssertLessThanOrEqual(stuck, 1, "+\(up) dB")
+        }
+    }
+
+    func testMuteWhileLearningStartsAgain() {
+        let levels = simulate(seconds: 40, echo: 0) { $0 >= 2 && $0 < 8 ? 0 : 0.003 }
+        XCTAssertEqual(levels.max()!, RoomFollower.startLevel, accuracy: 1.5)
+    }
+
     func testStillCoversNoiseAfterTurningThePhoneUp() {
         let levels = simulate(seconds: 40, echo: 0.1, volumeUp: (8, 10)) { $0 >= 20 ? 0.06 : 0.003 }
         XCTAssertGreaterThan(levels[220], -5)
@@ -124,7 +223,7 @@ final class RoomFollowingTests: XCTestCase {
         let muted = [Float](repeating: RoomMeter.silence, count: 3)
         for _ in 0..<95 { XCTAssertEqual(follower.update(room: muted, seconds: 0.1), RoomFollower.startLevel) }
         XCTAssertFalse(follower.isDeaf)
-        for _ in 0..<300 { XCTAssertEqual(follower.update(room: muted, seconds: 0.1), RoomFollower.startLevel) }
+        for _ in 0..<10 { XCTAssertEqual(follower.update(room: muted, seconds: 0.1), RoomFollower.startLevel) }
         XCTAssertTrue(follower.isDeaf)
         _ = follower.update(room: [-70, -70, -70], seconds: 0.1)
         XCTAssertFalse(follower.isDeaf)

@@ -96,6 +96,10 @@ public struct RoomMeter {
     }
 
     public mutating func process(_ samples: UnsafeBufferPointer<Float>) -> [Float] {
+        // Exact zeros come from a muted microphone, never from a real room.
+        guard samples.contains(where: { $0 != 0 }) else {
+            return bands.map { _ in Self.silence }
+        }
         for i in bands.indices {
             var band = bands[i]
             for sample in samples {
@@ -122,14 +126,17 @@ public struct RoomFollower {
     static let holdSeconds = 20.0
     /// Ignores changes this small (dB).
     static let deadBand: Float = 4
-    /// Must stay below 1: then, even if it hears itself, it settles back down.
+    /// Must stay below 1, so hearing a little of itself can't build up for ever.
     static let slope: Float = 0.75
 
     /// How long a dead microphone may deliver nothing before we give up on it.
     static let deafSeconds = 10.0
 
     private var elapsed = 0.0
+    private var check = EchoCheck()
     private var settle = Self.settleSeconds
+    /// Time left for our own sound to ease down after a relearn.
+    private var easing = 0.0
     private var silentFor = 0.0
     private var learned: [[Float]] = []
     private var usual: [Float]?
@@ -147,20 +154,24 @@ public struct RoomFollower {
     /// back into the gaps changes too, and must not pass for a change in the room.
     public mutating func relearn() {
         // If we had turned up, ease back down first, or we'd learn our own echo.
-        settle = target > Self.startLevel + 1 ? Self.holdSeconds : Self.settleSeconds
+        if target > Self.startLevel + 1 { easing = Self.holdSeconds }
+        settle = max(easing, Self.settleSeconds)
         elapsed = 0
         learned = []
         usual = nil
         recent = []
+        check = EchoCheck()
         target = Self.startLevel
     }
 
     /// Returns the level to move towards, in dB below full level.
     public mutating func update(room: [Float], seconds: Double) -> Float {
-        // Pure silence means the system has muted the microphone, or it hasn't
-        // woken up yet. It isn't a quiet room.
+        easing = max(0, easing - seconds)
+        // Silence means the system has muted the microphone, or it hasn't woken up
+        // yet. It isn't a quiet room.
         guard room.contains(where: { $0 > RoomMeter.silence + 1 }) else {
             silentFor += seconds
+            if isLearning { (elapsed, learned) = (0, []) }
             return target
         }
         silentFor = 0
@@ -176,8 +187,17 @@ public struct RoomFollower {
         // Older and quieter readings can never be the maximum again.
         recent.removeAll { $0.age > Self.holdSeconds || $0.level <= wanted }
         recent.append((0, wanted))
+        let before = target
         target = recent[0].level
-        return target
+        guard target > Self.startLevel + 1, target <= before + 1 else {
+            check = EchoCheck()
+            return target
+        }
+        guard let holdBack = check.update(change: change, seconds: seconds) else {
+            relearn()
+            return target
+        }
+        return target - holdBack
     }
 
     private mutating func learn(_ room: [Float], _ seconds: Double) {
@@ -191,6 +211,74 @@ public struct RoomFollower {
             return sorted[sorted.count / 3]
         }
         learned = []
+    }
+}
+
+/// Finds out whether a lasting "loud room" is really our own echo, which can grow
+/// without us knowing: a speaker's own volume knob, or a phone that got moved.
+///
+/// It dips our level a little. If the room gets quieter by as much, it was us.
+/// Televisions and snoring go up and down by themselves, so it only trusts steady
+/// readings, and only when three checks in a row agree.
+private struct EchoCheck {
+    private static let dip = 4.0
+    private static let firstAfter = 120.0
+    private static let confirmAfter = 60.0
+    private static let againAfter = 900.0
+    private static let dipSeconds = 35.0
+    private static let returnSeconds = 20.0
+    private static let listenSeconds = 10.0
+    /// Our own echo wobbles by less than this (standard deviation, dB).
+    private static let mostSpread = 1.2
+
+    private struct Readings {
+        private var sum = 0.0
+        private var squares = 0.0
+        private var count = 0.0
+        var average: Double { sum / max(count, 1) }
+        var isSteady: Bool {
+            count > 0 && squares / count - average * average < EchoCheck.mostSpread * EchoCheck.mostSpread
+        }
+
+        mutating func add(_ x: Double) {
+            sum += x
+            squares += x * x
+            count += 1
+        }
+    }
+
+    private var due = Self.firstAfter
+    private var time = 0.0
+    private var agreed = 0
+    private var hasDipped = false
+    private var before = Readings()
+    private var after = Readings()
+
+    init() {}
+
+    /// Returns how many dB to hold back for now, or nil if the noise is our own echo.
+    mutating func update(change: Float, seconds: Double) -> Float? {
+        time += seconds
+        if time < due {
+            if time > due - Self.listenSeconds { before.add(Double(change)) }
+            // Come back up slowly after a dip, so nobody notices.
+            return hasDipped ? Float(max(0, Self.dip * (1 - time / Self.returnSeconds))) : 0
+        }
+        if time < due + Self.dipSeconds {
+            if time > due + Self.dipSeconds - Self.listenSeconds { after.add(Double(change)) }
+            return Float(Self.dip)
+        }
+        let drop = before.average - after.average
+        let looksLikeUs = before.isSteady && after.isSteady && drop > Self.dip / 2 && drop < Self.dip * 1.5
+        agreed = looksLikeUs ? agreed + 1 : 0
+        if agreed == 3 { return nil }
+        // Real noise can last for hours, so don't keep dipping through it.
+        due = looksLikeUs ? Self.confirmAfter : Self.againAfter
+        time = 0
+        hasDipped = true
+        before = Readings()
+        after = Readings()
+        return Float(Self.dip)
     }
 }
 

@@ -11,7 +11,7 @@ struct ContentView: View {
             : AnyLayout(VStackLayout(spacing: 36))
 
         layout {
-            PlayButton(isPlaying: player.isPlaying, action: { player.toggle() })
+            PlayButton(isPlaying: player.isPlaying || player.isWaiting, action: { player.toggle() })
             VStack(spacing: 24) {
                 message
                 ToneSlider(tone: $player.tone)
