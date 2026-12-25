@@ -26,6 +26,7 @@ final class PlaybackUITests: XCTestCase {
     /// With no usable microphone it must fall back to steady noise, not stop.
     func testMatchTheRoomKeepsPlaying() {
         let app = XCUIApplication()
+        app.launchArguments = ["-matchesRoom", "NO"] // Another test may have left it on.
         app.launch()
         let button = app.buttons["playButton"]
         XCTAssertTrue(button.waitForExistence(timeout: 10))
@@ -35,7 +36,7 @@ final class PlaybackUITests: XCTestCase {
         let toggle = app.switches["roomToggle"]
         flip(toggle)
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
-        // A simulator can take a long time to answer, with or without asking.
+        // The first time, the system asks for the microphone.
         for _ in 0 ..< 60 where toggle.value as? String != "1" {
             if allow.exists { allow.tap() }
             sleep(1)
