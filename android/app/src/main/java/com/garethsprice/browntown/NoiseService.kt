@@ -347,11 +347,8 @@ class NoiseService : LifecycleService() {
                         PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP,
                 )
                 .setState(
-                    when {
-                        state.isPlaying -> PlaybackState.STATE_PLAYING
-                        state.isWaiting -> PlaybackState.STATE_BUFFERING
-                        else -> PlaybackState.STATE_PAUSED
-                    },
+                    // "Playing" while waiting too: "buffering" hides Stop behind a spinner.
+                    if (isActive) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                     PlaybackState.PLAYBACK_POSITION_UNKNOWN, if (state.isPlaying) 1f else 0f,
                 )
                 .build(),
