@@ -3,7 +3,7 @@
     <string name="app_name">Brown Town</string>
     <style name="Theme.BrownTown" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/night</item>
-        <item name="android:colorAccent">#C7804A</item>
+        <item name="android:colorAccent">#DE7A22</item>
     </style>
-    <color name="night">#160E09</color>
+    <color name="night">#200F08</color>
 </resources>

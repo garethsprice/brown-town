@@ -1,8 +1,8 @@
 package com.garethsprice.browntown
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.graphics.Color.TRANSPARENT
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,56 +13,87 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+import kotlin.math.min
 
-private val Night = Color(0xFF160E09)
-private val Bark = Color(0xFF3A2818)
-private val Ember = Color(0xFFC7804A)
-private val Cream = Color(0xFFF2E3CC)
-private val FaintCream = Cream.copy(alpha = 0.75f)
+private val Shrikhand = FontFamily(Font(R.font.shrikhand))
+
+@OptIn(ExperimentalTextApi::class)
+private fun jost(weight: Int) =
+    Font(R.font.jost, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
+private val Jost = FontFamily(jost(400), jost(500))
+
+/** With no touch for this long while playing, the screen dims itself. */
+private const val SLEEPY_AFTER_MS = 15_000L
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,102 +101,203 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Player.load(this)
         setContent {
-            MaterialTheme(
-                darkColorScheme(
-                    primary = Ember, onPrimary = Night, background = Night, onBackground = Cream,
-                    // The unfilled part of the slider and level bar, and the switch when off.
-                    secondaryContainer = Bark, surfaceContainerHighest = Bark,
-                ),
-            ) {
-                Screen()
-            }
+            Screen { isDay -> WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = isDay }
         }
     }
 }
 
+/** Sizes in the scene's own units, so the type and the picture always fit each other. */
+private class Units(val dp: Float, private val textScale: Float, private val density: Density) {
+    operator fun invoke(units: Number): Dp = (units.toFloat() * dp).dp
+
+    fun title(units: Number): TextUnit = with(density) { this@Units(units).toSp() }
+
+    /** Follows the phone's text size, up to what fits. */
+    fun text(units: Number) = title(units.toFloat() * textScale)
+}
+
 @Composable
-private fun Screen() {
+private fun Screen(onDaylight: (Boolean) -> Unit) {
     val state by Player.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val button = @Composable { PlayButton(state.isPlaying || state.isWaiting) { Player.toggle(context) } }
-    val controls = @Composable {
+    val isActive = state.isPlaying || state.isWaiting
+
+    var isAsleep by remember { mutableStateOf(false) }
+    var touches by remember { mutableIntStateOf(0) }
+    LaunchedEffect(isActive, touches) {
+        isAsleep = false
+        if (isActive) {
+            delay(SLEEPY_AFTER_MS)
+            isAsleep = true
+        }
+    }
+
+    val scene = remember { TownScene() }
+    val input by rememberUpdatedState(
+        TownScene.Input(
+            isNight = isActive, isPlaying = state.isPlaying, isAsleep = isAsleep, tone = state.tone,
+            loudness = if (state.isListening) (1 - state.target / RoomFollower.START_LEVEL).coerceIn(0f, 1f) else 0f,
+            isStill = !ValueAnimator.areAnimatorsEnabled(),
+        ),
+    )
+    var frame by remember { mutableIntStateOf(0) }
+    var night by remember { mutableFloatStateOf(if (isActive) 1f else 0f) }
+    var tone by remember { mutableFloatStateOf(state.tone) }
+    LaunchedEffect(Unit) {
+        var last = 0L
+        while (true) withFrameNanos { now ->
+            // Thirty frames a second is plenty for something this slow, and saves battery.
+            if (now - last < 30_000_000) return@withFrameNanos
+            scene.step(if (last == 0L) 0f else min(0.1f, (now - last) / 1e9f), input)
+            last = now
+            night = scene.night
+            tone = scene.tone
+            frame++
+        }
+    }
+    val isDay = night < 0.5f
+    LaunchedEffect(isDay) { onDaylight(isDay) }
+
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    // Any touch wakes the screen. The one that wakes it does nothing else.
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val wasAsleep = isAsleep
+                    if (wasAsleep) down.consume()
+                    touches++
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (wasAsleep) event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
+                    touches++
+                }
+            },
+    ) {
+        val isWide = maxWidth > maxHeight
+        val fontScale = LocalDensity.current.fontScale
+        val unit = if (isWide) maxHeight.value / 440 else min(maxWidth.value / 390, maxHeight.value / 760)
+        val u = Units(unit, fontScale.coerceIn(0.85f, 1.25f), LocalDensity.current)
+        val width = maxWidth.value / unit
+        val height = maxHeight.value / unit
+        val insets = WindowInsets.safeDrawing.asPaddingValues()
+        val top = max(insets.calculateTopPadding() + u(18), u(if (isWide) 24 else 58))
+        val bottom = insets.calculateBottomPadding() + u(if (isWide) 8 else 22)
+        val textTop = top.value / unit
+        val moon = if (isWide) Offset(width - 150, height * 0.3f) else Offset(width - 100, height * 0.424f)
+        val layout = TownScene.Layout(
+            width, height,
+            textRight = if (isWide) 560f else 350f, textTop = textTop - 8,
+            textBottom = textTop + if (isWide) 140 else 240, moon = moon,
+        )
+        val palette = Palette.of(tone, night)
+        val density = LocalDensity.current.density
+
+        Canvas(Modifier.fillMaxSize()) {
+            frame // Redraw on every step.
+            scene.draw(this, unit * density, layout)
+        }
+
+        val veil by animateFloatAsState(if (isAsleep) 0.28f else 1f, tween(2_000), label = "veil")
+        val side = u(28)
         Column(
-            Modifier.widthIn(max = 420.dp).padding(horizontal = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            Modifier.padding(start = side, end = side, top = top).graphicsLayer { alpha = veil },
+            Arrangement.spacedBy(u(if (isWide) 6 else 16)),
         ) {
             Text(
-                "Brown Town",
+                if (isWide) "Brown Town" else "Brown\nTown",
                 Modifier.semantics { heading() },
-                color = Cream, fontSize = 34.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold,
+                color = palette.ink,
+                style = TextStyle(
+                    fontFamily = Shrikhand, fontSize = u.title(if (isWide) 68 else 84), lineHeight = 0.88.em,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+                    letterSpacing = (-0.018).em,
+                ),
             )
             Text(
                 state.phrase,
-                Modifier.padding(top = 12.dp).heightIn(min = 72.dp),
-                color = FaintCream, fontSize = 17.sp, fontFamily = FontFamily.Serif, textAlign = TextAlign.Center,
+                // Closes up the space the display face leaves below its letters.
+                Modifier.offset(y = u(if (isWide) -16 else -34)).widthIn(max = u(if (isWide) 480 else 290)),
+                color = palette.ink,
+                style = TextStyle(
+                    fontFamily = Jost, fontSize = u.text(18), lineHeight = 1.28.em, lineBreak = LineBreak.Heading,
+                ),
             )
-            ToneSlider(state.tone) { Player.setTone(context, it) }
-            RoomSwitch(state)
         }
-    }
 
-    Box(Modifier.fillMaxSize().background(Night).safeDrawingPadding(), Alignment.Center) {
-        // A phone on its side is too short to stack everything.
-        val config = LocalConfiguration.current
-        if (config.orientation == Configuration.ORIENTATION_LANDSCAPE && config.screenHeightDp < 600) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(32.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                button()
-                Box(Modifier.verticalScroll(rememberScrollState())) { controls() }
+        Box(
+            Modifier
+                .offset(u(moon.x - 56), u(moon.y - 56))
+                .size(u(112))
+                .clip(CircleShape)
+                .clickable(role = Role.Button) { Player.toggle(context) }
+                .semantics { contentDescription = if (isActive) "Stop brown noise" else "Play brown noise" },
+        )
+
+        val controls = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+            .padding(start = side, end = side, bottom = bottom).graphicsLayer { alpha = veil }
+        if (isWide) {
+            Row(controls, Arrangement.spacedBy(u(48)), Alignment.Top) {
+                ToneSlider(u, state.tone, palette, Modifier.weight(1f)) { Player.setTone(context, it) }
+                RoomSwitch(u, state, palette, Modifier.weight(1f))
             }
         } else {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(36.dp),
-            ) {
-                button()
-                controls()
+            Column(controls, Arrangement.spacedBy(u(6))) {
+                ToneSlider(u, state.tone, palette) { Player.setTone(context, it) }
+                RoomSwitch(u, state, palette)
             }
         }
     }
 }
 
-@Composable
-private fun PlayButton(isPlaying: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(200.dp)
-            .clip(CircleShape)
-            .background(if (isPlaying) Ember.copy(alpha = 0.7f) else Ember)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = if (isPlaying) "Stop brown noise" else "Play brown noise" },
-        Alignment.Center,
-    ) {
-        Icon(
-            painterResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
-            contentDescription = null,
-            Modifier.size(96.dp),
-            tint = Night,
-        )
-    }
-}
+private fun max(a: Dp, b: Dp) = if (a > b) a else b
+
+private val Cream = Color(0xFFF5E3BE)
 
 @Composable
-private fun ToneSlider(tone: Float, onChange: (Float) -> Unit) {
-    Column(Modifier.padding(top = 16.dp)) {
-        Slider(tone, onChange, Modifier.semantics { contentDescription = "Tone, from deeper to brighter" })
+private fun Label(u: Units, text: String, modifier: Modifier = Modifier, weight: Int = 400, size: Number = 18) {
+    Text(
+        text, modifier, color = Cream,
+        style = TextStyle(
+            fontFamily = Jost, fontWeight = FontWeight(weight), fontSize = u.text(size), lineHeight = 1.28.em,
+        ),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ToneSlider(
+    u: Units, tone: Float, palette: Palette, modifier: Modifier = Modifier, onChange: (Float) -> Unit,
+) {
+    Column(modifier) {
+        Slider(
+            tone, onChange,
+            Modifier.fillMaxWidth().height(maxOf(u(44), 48.dp))
+                .semantics { contentDescription = "Tone, from deeper to brighter" },
+            thumb = { Box(Modifier.size(u(26)).background(palette.accent, CircleShape)) },
+            track = {
+                Box(
+                    Modifier.fillMaxWidth().height(u(2)).drawBehind {
+                        // Out to the edges, in line with the words below.
+                        val overhang = u(13).toPx()
+                        drawRect(Cream, Offset(-overhang, 0f), Size(size.width + 2 * overhang, size.height))
+                    },
+                )
+            },
+        )
         Row(Modifier.fillMaxWidth()) {
-            Text("Deeper", color = FaintCream, fontSize = 13.sp)
+            Label(u, "Deeper")
             Spacer(Modifier.weight(1f))
-            Text("Brighter", color = FaintCream, fontSize = 13.sp)
+            Label(u, "Brighter")
         }
     }
 }
 
 @Composable
-private fun RoomSwitch(state: PlayerState) {
+private fun RoomSwitch(u: Units, state: PlayerState, palette: Palette, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val askForMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
@@ -179,18 +311,12 @@ private fun RoomSwitch(state: PlayerState) {
         if (on && !allowed) askForMicrophone.launch(Manifest.permission.RECORD_AUDIO) else Player.setMatchesRoom(context, on)
     }
 
-    Column(Modifier.fillMaxWidth().padding(top = 20.dp), Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier.fillMaxWidth().toggleable(state.matchesRoom, role = Role.Switch, onValueChange = ::set),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Match the room", Modifier.weight(1f), color = Cream, fontSize = 17.sp)
-            Switch(state.matchesRoom, onCheckedChange = null)
+    Column(modifier.toggleable(state.matchesRoom, role = Role.Switch, onValueChange = ::set)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = maxOf(u(40), 44.dp)), verticalAlignment = Alignment.CenterVertically) {
+            Label(u, "Match the room", Modifier.weight(1f), weight = 500)
+            Label(u, if (state.matchesRoom) "On" else "Off", weight = 500)
         }
-        if (state.isListening) {
-            val level by animateFloatAsState(state.roomLevel, tween(1_000), label = "level")
-            LinearProgressIndicator(progress = { level }, Modifier.fillMaxWidth())
-        }
-        Text(state.roomStatus, Modifier.heightIn(min = 36.dp), color = FaintCream, fontSize = 13.sp)
+        // Always two lines tall, so nothing jumps when the words change.
+        Label(u, state.roomStatus, Modifier.heightIn(min = u(39)).graphicsLayer { alpha = 0.85f }, size = 15)
     }
 }

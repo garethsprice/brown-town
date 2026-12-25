@@ -131,6 +131,7 @@ class NoiseEngine(
             for (i in 0 until BLOCK) {
                 var l = left.next()
                 var r = right.next()
+                SoundWindow.add(l, r)
                 if (listening) {
                     l = leftGaps.process(l)
                     r = rightGaps.process(r)

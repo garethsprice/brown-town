@@ -1,12 +1,10 @@
-<!-- The iOS icon (ios/icon.svg), shrunk to fit Android's safe area. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="1024" android:viewportHeight="1024">
-    <group android:pivotX="512" android:pivotY="512" android:scaleX="0.68" android:scaleY="0.68">
-        <path android:fillColor="#F2E3CC" android:pathData="M668,178a170,170 0,1 0,150 250a140,140 0,1 1,-150 -250z" />
-        <path android:fillColor="#C7804A" android:pathData="M-300,1400V690H130V590l95,-80 95,80v100h90V540h170v150h70V620l110,-90 110,90v70h454v710z" />
-        <path android:fillColor="#8A5430" android:pathData="M-300,1400V770c100,-30 200,-20 300,30c128,-70 256,-70 384,0s256,70 384,0 192,-60 256,-30c100,40 200,30 300,0v630z" />
-        <path android:fillColor="#3A2213" android:pathData="M-300,1400V870c100,-30 200,-20 300,30c128,-60 256,-60 384,0s256,60 384,0 192,-50 256,-25c100,40 200,30 300,0v525z" />
-        <path android:fillColor="#1C110A" android:pathData="M200,610h50v70h-50zM450,590h36v50h-36zM512,590h36v50h-36zM735,630h50v70h-50z" />
-    </group>
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#F5E3BE" android:pathData="M57,40a11,11 0,1 0,22 0a11,11 0,1 0,-22 0z" />
+    <path android:fillColor="#A8431C" android:pathData="M0,64q27,-12 54,-2t54,-2v48h-108z" />
+    <path android:fillColor="#46220F" android:pathData="M27,74l17,-34l17,34z" />
+    <path android:fillColor="#D9C09C" android:pathData="M32.500,74l11.500,-24l11.500,24z" />
+    <path android:fillColor="#EBAB3E" android:pathData="M39,63h4v6h-4zM45,63h4v6h-4z" />
+    <path android:fillColor="#683418" android:pathData="M0,74q27,-6 54,0t54,-1v35h-108z" />
+    <path android:fillColor="#46220F" android:pathData="M0,86q27,5 54,0t54,1v21h-108z" />
 </vector>

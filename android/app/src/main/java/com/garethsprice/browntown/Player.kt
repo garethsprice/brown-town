@@ -23,10 +23,6 @@ data class PlayerState(
     val target: Float = RoomFollower.START_LEVEL,
     val notice: String? = null,
 ) {
-    /** 0 at the quietest, 1 at the loudest. */
-    val roomLevel: Float
-        get() = ((target - RoomFollower.QUIETEST) / (RoomFollower.LOUDEST - RoomFollower.QUIETEST)).coerceIn(0f, 1f)
-
     val roomStatus: String
         get() {
             val change = (target - RoomFollower.START_LEVEL).roundToInt()
@@ -42,7 +38,7 @@ data class PlayerState(
         }
 }
 
-const val READY = "Ready when you are."
+const val READY = "Tap the sun to drift off."
 
 /** What the screen shows and asks for. [NoiseService] does the playing. */
 object Player {
