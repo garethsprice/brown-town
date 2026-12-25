@@ -8,8 +8,10 @@ final class RoomFollowingTests: XCTestCase {
     /// Plays the noise into a made-up room and feeds the microphone back in.
     /// `echo` is how loudly the microphone hears us; `room` is the room's RMS.
     private func simulate(
-        seconds: Double, echo: Float, tone: Float = Tone.standard, room: (Double) -> Float
+        seconds: Double, echo: Float, tone: Float = Tone.standard,
+        volumeUp: (at: Double, by: Float)? = nil, room: (Double) -> Float
     ) -> [Float] {
+        var echo = echo
         var noise = BrownNoiseGenerator(sampleRate: rate, seed: 11, tone: tone)
         var outside = BrownNoiseGenerator(sampleRate: rate, seed: 99, tone: 1)
         var gaps = GapFilter(sampleRate: rate)
@@ -20,6 +22,10 @@ final class RoomFollowingTests: XCTestCase {
         var mic = [Float](repeating: 0, count: block)
         var levels: [Float] = []
         for step in 0..<Int(seconds * 10) {
+            if let volumeUp, step == Int(volumeUp.at * 10) {
+                echo *= linearGain(decibels: volumeUp.by)
+                follower.relearn()
+            }
             let level = curve.advance(towards: target, seconds: 0.1)
             levels.append(level)
             let gain = linearGain(decibels: level)
@@ -81,10 +87,47 @@ final class RoomFollowingTests: XCTestCase {
         XCTAssertGreaterThan(levels[180], -5)
     }
 
-    func testMutedMicrophoneChangesNothing() {
-        for level in simulate(seconds: 40, echo: 0, room: { $0 < 20 ? 0.003 : 0 }) {
-            XCTAssertEqual(level, RoomFollower.startLevel, accuracy: 1.5)
+    /// Turning the phone up makes our echo louder. That isn't the room.
+    func testTurningThePhoneUpIsNotTheRoom() {
+        for up in [Float(6), 10, 15] {
+            let levels = simulate(seconds: 120, echo: 0.1, volumeUp: (8, up)) { _ in 0.0001 }
+            XCTAssertLessThan(levels.max()!, RoomFollower.startLevel + 1.5, "+\(up) dB")
+            // While it is still turned up from an earlier noise, too.
+            let after = simulate(seconds: 200, echo: 0.1, volumeUp: (20, up)) { $0 >= 10 && $0 < 13 ? 0.2 : 0.0001 }
+            XCTAssertEqual(after.last!, RoomFollower.startLevel, accuracy: 2, "+\(up) dB")
         }
+    }
+
+    func testStillCoversNoiseAfterTurningThePhoneUp() {
+        let levels = simulate(seconds: 40, echo: 0.1, volumeUp: (8, 10)) { $0 >= 20 ? 0.06 : 0.003 }
+        XCTAssertGreaterThan(levels[220], -5)
+    }
+
+    /// A follower that has learned a quiet room.
+    private func settledFollower() -> RoomFollower {
+        var follower = RoomFollower()
+        for _ in 0..<50 { _ = follower.update(room: [-70, -70, -70], seconds: 0.1) }
+        XCTAssertFalse(follower.isLearning)
+        return follower
+    }
+
+    func testHoldsForTwentySecondsAndNeverPassesFullLevel() {
+        var follower = settledFollower()
+        XCTAssertEqual(follower.update(room: [-10, -70, -70], seconds: 0.1), 0)
+        for _ in 0..<195 { XCTAssertEqual(follower.update(room: [-70, -70, -70], seconds: 0.1), 0) }
+        for _ in 0..<10 { _ = follower.update(room: [-70, -70, -70], seconds: 0.1) }
+        XCTAssertEqual(follower.update(room: [-70, -70, -70], seconds: 0.1), RoomFollower.startLevel)
+    }
+
+    func testMutedMicrophoneIsNotAQuietRoom() {
+        var follower = settledFollower()
+        let muted = [Float](repeating: RoomMeter.silence, count: 3)
+        for _ in 0..<95 { XCTAssertEqual(follower.update(room: muted, seconds: 0.1), RoomFollower.startLevel) }
+        XCTAssertFalse(follower.isDeaf)
+        for _ in 0..<300 { XCTAssertEqual(follower.update(room: muted, seconds: 0.1), RoomFollower.startLevel) }
+        XCTAssertTrue(follower.isDeaf)
+        _ = follower.update(room: [-70, -70, -70], seconds: 0.1)
+        XCTAssertFalse(follower.isDeaf)
     }
 
     func testCurveNeverOvershoots() {

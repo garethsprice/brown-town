@@ -12,11 +12,22 @@ private struct Controls {
     var target = RoomFollower.startLevel
 }
 
+/// How loud to play, and whether to follow the room.
+enum NoiseMode {
+    case steady
+    /// Match the room without a microphone: steady, at the level it starts from.
+    case steadyLow
+    case matchRoom
+
+    var isListening: Bool { self == .matchRoom }
+}
+
 /// Owns the audio graph. Call it from the main thread.
 final class NoiseEngine {
     struct RoomReading: Equatable {
         var target = RoomFollower.startLevel
         var isLearning = true
+        var isDeaf = false
     }
 
     enum Failure: LocalizedError {
@@ -32,7 +43,7 @@ final class NoiseEngine {
     private let controls = OSAllocatedUnfairLock(initialState: Controls())
     private let follower = OSAllocatedUnfairLock(initialState: RoomFollower())
     private var engine: AVAudioEngine?
-    private var isListening = false
+    private var mode = NoiseMode.steady
 
     var isRunning: Bool { engine?.isRunning ?? false }
 
@@ -44,16 +55,16 @@ final class NoiseEngine {
     }
 
     /// Call after setting up the audio session, which decides the microphone's format.
-    func start(listening: Bool) throws {
-        if !isRunning || listening != isListening {
+    func start(_ mode: NoiseMode) throws {
+        if !isRunning || mode != self.mode {
             discard()
             let engine = AVAudioEngine()
-            connectNoise(to: engine, listening: listening)
-            if listening { try connectMicrophone(to: engine) }
+            connectNoise(to: engine, mode: mode)
+            if mode.isListening { try connectMicrophone(to: engine) }
             controls.withLock { $0.run += 1 }
             try engine.start()
             self.engine = engine
-            isListening = listening
+            self.mode = mode
         }
         controls.withLock { $0.isOn = true }
     }
@@ -69,6 +80,12 @@ final class NoiseEngine {
 
     func setTone(_ tone: Float) {
         controls.withLock { $0.tone = tone }
+        ownSoundChanged()
+    }
+
+    /// The phone's volume or the tone changed, so what the microphone hears of us did too.
+    func ownSoundChanged() {
+        follower.withLock { $0.relearn() }
     }
 
     /// Learn the room again next time, rather than compare with an old one.
@@ -85,10 +102,10 @@ final class NoiseEngine {
 
     // MARK: - Playing
 
-    private func connectNoise(to engine: AVAudioEngine, listening: Bool) {
+    private func connectNoise(to engine: AVAudioEngine, mode: NoiseMode) {
         // The mixer converts to whatever rate the current output uses.
         let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
-        let source = Self.makeSource(format: format, controls: controls, listening: listening)
+        let source = Self.makeSource(format: format, controls: controls, mode: mode)
         engine.attach(source)
         engine.connect(source, to: engine.mainMixerNode, format: format)
     }
@@ -96,16 +113,17 @@ final class NoiseEngine {
     private static func makeSource(
         format: AVAudioFormat,
         controls: OSAllocatedUnfairLock<Controls>,
-        listening: Bool
+        mode: NoiseMode
     ) -> AVAudioSourceNode {
         let rate = format.sampleRate
+        let listening = mode.isListening
         // Separate noise in each ear sounds wide on headphones.
         var left = BrownNoiseGenerator(sampleRate: rate, seed: .random(in: 1 ... .max))
         var right = BrownNoiseGenerator(sampleRate: rate, seed: .random(in: 1 ... .max))
         var leftGaps = GapFilter(sampleRate: rate)
         var rightGaps = GapFilter(sampleRate: rate)
         var curve = GentleCurve(level: RoomFollower.startLevel)
-        var volume: Float = listening ? linearGain(decibels: RoomFollower.startLevel) : 1
+        var volume: Float = mode == .steady ? 1 : linearGain(decibels: RoomFollower.startLevel)
         var fade = Fade(sampleRate: rate, seconds: fadeSeconds)
         var current = Controls()
 
@@ -182,7 +200,11 @@ final class NoiseEngine {
             let room = meter.process(samples)
             let seconds = Double(samples.count) / sampleRate
             let reading = follower.withLock {
-                RoomReading(target: $0.update(room: room, seconds: seconds), isLearning: $0.isLearning)
+                RoomReading(
+                    target: $0.update(room: room, seconds: seconds),
+                    isLearning: $0.isLearning,
+                    isDeaf: $0.isDeaf
+                )
             }
             controls.withLock { $0.target = reading.target }
             if reading != last {

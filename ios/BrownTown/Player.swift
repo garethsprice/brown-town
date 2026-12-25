@@ -25,20 +25,30 @@ final class Player: ObservableObject {
     @Published private var roomNotice: String?
 
     private static let toneKey = "tone"
+    private static let noMicrophone =
+        "Can't use the microphone right now, so the volume is staying steady."
     private static let roomKey = "matchesRoom"
     private let noise = NoiseEngine()
     private var resumeAfterInterruption = false
     private var transition: Task<Void, Never>?
+    private var volumeWatch: NSKeyValueObservation?
 
     private init() {
         tone = UserDefaults.standard.object(forKey: Self.toneKey) as? Float ?? Tone.standard
         matchesRoom = UserDefaults.standard.bool(forKey: Self.roomKey)
         noise.setTone(tone)
         noise.onRoomReading = { [weak self] reading in
-            Task { @MainActor in self?.room = reading }
+            Task { @MainActor in
+                guard let self else { return }
+                self.room = reading
+                if reading.isDeaf, self.isListening { self.giveUpListening() }
+            }
         }
         setUpRemoteCommands()
         observeAudioSession()
+        volumeWatch = AVAudioSession.sharedInstance().observe(\.outputVolume) { [noise] _, _ in
+            noise.ownSoundChanged()
+        }
     }
 
     func toggle() {
@@ -61,6 +71,7 @@ final class Player: ObservableObject {
     func stop() {
         resumeAfterInterruption = false
         errorMessage = nil
+        transition?.cancel() // A retry may be waiting.
         guard isPlaying else { return }
         isPlaying = false
         noise.fadeOut()
@@ -130,20 +141,32 @@ final class Player: ObservableObject {
                 isListening = true
             } catch {
                 // Sleep comes first: without a microphone, play at a steady level.
-                roomNotice = "Can't use the microphone right now, so the volume is staying steady."
+                roomNotice = Self.noMicrophone
             }
         }
-        if !isListening { try startSteady() }
+        // At the quieter level they set their volume for, not suddenly at full level.
+        if !isListening { try startSteady(matchesRoom ? .steadyLow : .steady) }
         isPlaying = true
         errorMessage = nil
     }
 
-    private func startSteady() throws {
+    /// The microphone runs but delivers nothing, so stop relying on it.
+    private func giveUpListening() {
+        isListening = false
+        do {
+            try startSteady(.steadyLow)
+            roomNotice = Self.noMicrophone
+        } catch {
+            restart()
+        }
+    }
+
+    private func startSteady(_ mode: NoiseMode) throws {
         let session = AVAudioSession.sharedInstance()
         // .playback carries on with the screen locked and the silent switch on.
         try session.setCategory(.playback, mode: .default)
         try session.setActive(true)
-        try noise.start(listening: false)
+        try noise.start(mode)
     }
 
     private func startListening() throws {
@@ -157,7 +180,7 @@ final class Player: ObservableObject {
         if let builtIn = session.availableInputs?.first(where: { $0.portType == .builtInMic }) {
             try? session.setPreferredInput(builtIn)
         }
-        try noise.start(listening: true)
+        try noise.start(.matchRoom)
     }
 
     /// Ends playback, and lets go of the microphone if we had it.
@@ -176,14 +199,29 @@ final class Player: ObservableObject {
         updateNowPlaying()
     }
 
-    private func restart() {
+    /// Carries on after something else stopped the sound. The system may need a
+    /// moment first, so it tries a few times before giving up.
+    private func restart(retryDelays: [Double] = [1, 2, 4, 8]) {
         do {
             try startAudio()
         } catch {
             halt()
             errorMessage = "The noise stopped. \(error.localizedDescription)"
+            if let delay = retryDelays.first {
+                retry(after: delay, then: Array(retryDelays.dropFirst()))
+            }
         }
         updateNowPlaying()
+    }
+
+    private func retry(after delay: Double, then later: [Double]) {
+        // Without this, iOS can suspend a silent app before the retry.
+        let time = UIApplication.shared.beginBackgroundTask()
+        transition = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            if !Task.isCancelled { self?.restart(retryDelays: later) }
+            UIApplication.shared.endBackgroundTask(time)
+        }
     }
 
     // MARK: - Calls, alarms and headphones

@@ -125,7 +125,12 @@ public struct RoomFollower {
     /// Must stay below 1: then, even if it hears itself, it settles back down.
     static let slope: Float = 0.75
 
+    /// How long a dead microphone may deliver nothing before we give up on it.
+    static let deafSeconds = 10.0
+
     private var elapsed = 0.0
+    private var settle = Self.settleSeconds
+    private var silentFor = 0.0
     private var learned: [[Float]] = []
     private var usual: [Float]?
     private var target = Self.startLevel
@@ -135,11 +140,30 @@ public struct RoomFollower {
 
     public var isLearning: Bool { usual == nil }
 
+    /// The microphone has delivered nothing at all for a while.
+    public var isDeaf: Bool { silentFor >= Self.deafSeconds }
+
+    /// Call when our own sound changes: the phone's volume, or the tone. What leaks
+    /// back into the gaps changes too, and must not pass for a change in the room.
+    public mutating func relearn() {
+        // If we had turned up, ease back down first, or we'd learn our own echo.
+        settle = target > Self.startLevel + 1 ? Self.holdSeconds : Self.settleSeconds
+        elapsed = 0
+        learned = []
+        usual = nil
+        recent = []
+        target = Self.startLevel
+    }
+
     /// Returns the level to move towards, in dB below full level.
     public mutating func update(room: [Float], seconds: Double) -> Float {
         // Pure silence means the system has muted the microphone, or it hasn't
         // woken up yet. It isn't a quiet room.
-        guard room.contains(where: { $0 > RoomMeter.silence + 1 }) else { return target }
+        guard room.contains(where: { $0 > RoomMeter.silence + 1 }) else {
+            silentFor += seconds
+            return target
+        }
+        silentFor = 0
         guard let usual else {
             learn(room, seconds)
             return target
@@ -158,9 +182,9 @@ public struct RoomFollower {
 
     private mutating func learn(_ room: [Float], _ seconds: Double) {
         elapsed += seconds
-        guard elapsed > Self.settleSeconds else { return }
+        guard elapsed > settle else { return }
         learned.append(room)
-        guard elapsed >= Self.settleSeconds + Self.learnSeconds else { return }
+        guard elapsed >= settle + Self.learnSeconds else { return }
         // A low reading, not the average, so one bump doesn't count as normal.
         usual = room.indices.map { band in
             let sorted = learned.map { $0[band] }.sorted()
