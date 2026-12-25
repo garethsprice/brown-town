@@ -164,14 +164,12 @@ class RoomFollower {
             check = EchoCheck()
             return target
         }
-        return when (check.update(change, seconds)) {
-            EchoCheck.Verdict.CARRY_ON -> target
-            EchoCheck.Verdict.DIP -> target - EchoCheck.DIP
-            EchoCheck.Verdict.IT_WAS_US -> {
-                relearn()
-                target
-            }
+        val holdBack = check.update(change, seconds)
+        if (holdBack == null) {
+            relearn()
+            return target
         }
+        return target - holdBack
     }
 
     private fun learn(room: FloatArray, seconds: Double): Float {
@@ -213,52 +211,67 @@ class RoomFollower {
  * Finds out whether a lasting "loud room" is really our own echo, which can grow
  * without us knowing: a speaker's own volume knob, or a phone that got moved.
  *
- * It dips our level a little. If the room gets quieter too, it was us.
+ * It dips our level a little. If the room gets quieter by as much, it was us.
+ * Televisions and snoring go up and down by themselves, so it only trusts steady
+ * readings, and only when three checks in a row agree.
  */
 private class EchoCheck {
-    enum class Verdict { CARRY_ON, DIP, IT_WAS_US }
-
     private var due = FIRST_AFTER
     private var time = 0.0
-    private var before = Average()
-    private var after = Average()
+    private var agreed = 0
+    private var hasDipped = false
+    private var before = Readings()
+    private var after = Readings()
 
-    private class Average {
-        private var sum = 0f
+    private class Readings {
+        private var sum = 0.0
+        private var squares = 0.0
         private var count = 0
-        val value get() = sum / max(count, 1)
+        val average get() = sum / max(count, 1)
+        val isSteady get() = count > 0 && squares / count - average * average < MOST_SPREAD * MOST_SPREAD
 
         fun add(x: Float) {
             sum += x
+            squares += x.toDouble() * x
             count++
         }
     }
 
-    fun update(change: Float, seconds: Double): Verdict {
+    /** Returns how many dB to hold back for now, or null if the noise is our own echo. */
+    fun update(change: Float, seconds: Double): Float? {
         time += seconds
         if (time < due) {
-            if (time > due - AVERAGE_SECONDS) before.add(change)
-            return Verdict.CARRY_ON
+            if (time > due - LISTEN_SECONDS) before.add(change)
+            // Come back up slowly after a dip, so nobody notices.
+            return if (hasDipped) max(0.0, DIP * (1 - time / RETURN_SECONDS)).toFloat() else 0f
         }
         if (time < due + DIP_SECONDS) {
-            if (time > due + DIP_SECONDS - AVERAGE_SECONDS) after.add(change)
-            return Verdict.DIP
+            if (time > due + DIP_SECONDS - LISTEN_SECONDS) after.add(change)
+            return DIP
         }
-        if (before.value - after.value > DIP / 2) return Verdict.IT_WAS_US
+        val drop = before.average - after.average
+        val looksLikeUs = before.isSteady && after.isSteady && drop > DIP / 2 && drop < DIP * 1.5
+        agreed = if (looksLikeUs) agreed + 1 else 0
+        if (agreed == 3) return null
+        // Real noise can last for hours, so don't keep dipping through it.
+        due = if (looksLikeUs) CONFIRM_AFTER else AGAIN_AFTER
         time = 0.0
-        due = AGAIN_AFTER
-        before = Average()
-        after = Average()
-        return Verdict.CARRY_ON
+        hasDipped = true
+        before = Readings()
+        after = Readings()
+        return DIP
     }
 
-    companion object {
+    private companion object {
         const val DIP = 4f
-        private const val FIRST_AFTER = 120.0
-        /** Real noise can last for hours, so don't keep dipping through it. */
-        private const val AGAIN_AFTER = 900.0
-        private const val DIP_SECONDS = 30.0
-        private const val AVERAGE_SECONDS = 5.0
+        const val FIRST_AFTER = 120.0
+        const val CONFIRM_AFTER = 60.0
+        const val AGAIN_AFTER = 900.0
+        const val DIP_SECONDS = 35.0
+        const val RETURN_SECONDS = 20.0
+        const val LISTEN_SECONDS = 10.0
+        /** Our own echo wobbles by less than this (standard deviation, dB). */
+        const val MOST_SPREAD = 1.2
     }
 }
 

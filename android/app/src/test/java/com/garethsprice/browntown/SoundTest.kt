@@ -4,10 +4,12 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.log10
+import kotlin.math.pow
 import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Random
 
 /** The same checks as the iOS tests, so the two versions behave alike. */
 class SoundTest {
@@ -143,7 +145,7 @@ class SoundTest {
     /** Someone turns up the speaker's own knob, which the app can't see. */
     @Test fun noticesItsOwnEchoGrowing() {
         for (up in listOf(6f, 10f)) {
-            val levels = simulate(300, 0.1f, 8, up, appKnows = false) { 0.0001f }
+            val levels = simulate(480, 0.1f, 8, up, appKnows = false) { 0.0001f }
             assertTrue("the problem this guards against", levels[1_000] > -9)
             assertEquals("+$up dB", RoomFollower.START_LEVEL, levels.last(), 1.5f)
         }
@@ -154,6 +156,79 @@ class SoundTest {
         val levels = simulate(400, 0.1f) { if (it >= 10) 0.06f else 0.003f }
         assertTrue(levels.drop(130).min() > -5)
         assertTrue(levels.last() > -1)
+    }
+
+    /**
+     * Hours of a made-up room without making the sound, so it's fast. Returns the
+     * average level over the last ten minutes. [room] and [echo] are in dB.
+     */
+    private fun hours(random: Random, seconds: Int, echo: (Double) -> Double, room: (Double) -> Double): Double {
+        val follower = RoomFollower()
+        val curve = GentleCurve(RoomFollower.START_LEVEL)
+        var target = RoomFollower.START_LEVEL
+        val heard = DoubleArray(3)
+        val wobble = DoubleArray(3)
+        var sum = 0.0
+        for (step in 0 until seconds * 10) {
+            val t = step / 10.0
+            val level = curve.advance(target, 0.1)
+            val now = 10.0.pow(room(t) / 10) + 10.0.pow((echo(t) + level) / 10)
+            val reading = FloatArray(3) {
+                heard[it] += 0.33 * (now - heard[it])
+                // Narrow bands of noise never read quite steady.
+                wobble[it] = 0.8 * wobble[it] + 0.4 * random.nextGaussian()
+                (10 * log10(heard[it]) + wobble[it]).toFloat()
+            }
+            target = follower.update(reading, 0.1)
+            if (step >= seconds * 10 - 6_000) sum += level
+        }
+        return sum / 6_000
+    }
+
+    /** Loudness that jumps to a new value every so often, like a television. */
+    private fun television(random: Random, swing: Double): (Double) -> Double {
+        var until = 0.0
+        var level = -40.0
+        return { t ->
+            if (t >= until) {
+                until = t + 2 + 10 * random.nextDouble()
+                level = -40 + swing * (2 * random.nextDouble() - 1)
+            }
+            if (t < 10) -65.0 else level
+        }
+    }
+
+    private fun snoring(random: Random): (Double) -> Double {
+        val cycle = 4 + random.nextDouble()
+        return { t -> if (t > 10 && t % cycle < 1.5) -40.0 else -65.0 }
+    }
+
+    /** Louder and softer all night, but never our echo. Keep covering it. */
+    @Test fun keepsCoveringNoiseThatComesAndGoes() {
+        val nights = 200
+        for ((name, make) in listOf<Pair<String, (Random) -> (Double) -> Double>>(
+            "television" to { television(it, 6.0) },
+            "quiet talk" to { television(it, 3.0) },
+            "snoring" to { snoring(it) },
+            "fan" to { _ -> { t -> if (t < 10) -65.0 else -40.0 } },
+        )) {
+            val gaveUp = (0 until nights).count { night ->
+                val random = Random(night.toLong())
+                hours(random, 2 * 3_600, { -60.0 }, make(random)) < -3
+            }
+            println("GAVE UP $name $gaveUp of $nights")
+            assertTrue("$name: gave up on $gaveUp of $nights nights", gaveUp <= nights / 100)
+        }
+    }
+
+    @Test fun findsItsOwnEchoOnAlmostEveryNight() {
+        for (up in listOf(6.0, 10.0, 15.0)) {
+            val stuck = (0 until 200).count { night ->
+                hours(Random(night.toLong()), 3_600, { t -> if (t < 8) -48.0 else -48 + up }, { -75.0 }) > -10
+            }
+            println("STUCK +$up dB $stuck of 200")
+            assertTrue("+$up dB: stuck on $stuck of 200 nights", stuck <= 2)
+        }
     }
 
     @Test fun muteWhileLearningStartsAgain() {
