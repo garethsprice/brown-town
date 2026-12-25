@@ -23,6 +23,63 @@ final class PlaybackUITests: XCTestCase {
         expect(button, toRead: "Play brown noise")
     }
 
+    /// With no usable microphone it must fall back to steady noise, not stop.
+    func testMatchTheRoomKeepsPlaying() {
+        let app = XCUIApplication()
+        app.launch()
+        let button = app.buttons["playButton"]
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        button.tap()
+        expect(button, toRead: "Stop brown noise")
+
+        let toggle = app.switches["roomToggle"]
+        flip(toggle)
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        expect(toggle, toBe: "1")
+        sleep(5)
+        attachScreenshot("Matching the room")
+        expect(button, toRead: "Stop brown noise")
+
+        flip(toggle)
+        expect(toggle, toBe: "0")
+        button.tap()
+        expect(button, toRead: "Play brown noise")
+    }
+
+    /// The real control loop with a made-up room. Also what the demo video records.
+    func testDemoRoom() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-DemoRoom", "YES", "-matchesRoom", "NO"]
+        app.launch()
+        let button = app.buttons["playButton"]
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        flip(app.switches["roomToggle"])
+        button.tap()
+
+        let status = app.staticTexts["roomStatus"]
+        let louder = expectation(for: NSPredicate(format: "label CONTAINS 'louder.'"), evaluatedWith: status)
+        wait(for: [louder], timeout: 25)
+        attachScreenshot("Room got louder")
+        let settled = expectation(for: NSPredicate(format: "label BEGINSWITH 'Listening'"), evaluatedWith: status)
+        wait(for: [settled], timeout: 60)
+        sleep(25) // The level is still easing down.
+        button.tap()
+        expect(button, toRead: "Play brown noise")
+        sleep(2)
+    }
+
+    /// Tapping the middle of a SwiftUI toggle hits its label, so aim for the switch.
+    private func flip(_ toggle: XCUIElement) {
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+    }
+
+    private func expect(_ toggle: XCUIElement, toBe value: String) {
+        let match = expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: toggle)
+        wait(for: [match], timeout: 10)
+    }
+
     private func expect(_ button: XCUIElement, toRead label: String) {
         let match = expectation(for: NSPredicate(format: "label == %@", label), evaluatedWith: button)
         wait(for: [match], timeout: 10)

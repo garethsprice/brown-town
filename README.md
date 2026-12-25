@@ -38,8 +38,13 @@ The `ios/` folder holds a native app for travelling. It makes the noise on the d
 - Keeps playing with the screen locked, with controls on the lock screen
 - Say "Hey Siri, take me to Brown Town" or "Hey Siri, stop Brown Town"
 - Starts again after a phone call, and stops if your headphones come out
+- **Match the room**: uses the microphone to play louder when the room gets louder. It takes about a second to rise, holds for 20 seconds, then eases down over about a minute. Nothing is recorded or sent
 - A tone slider: deeper for headphones, brighter for small built-in speakers
 - Needs iOS or iPadOS 17 or later
+
+Match the room starts at a lower level, so it has room to rise. Turn it on, press play, then set your volume so it sounds right. It never plays louder than the normal mode does at the same volume.
+
+To stop it reacting to itself, the app cuts three narrow gaps in the noise and listens only there. See `RoomFollowing.swift`.
 
 To install it you need a Mac with Xcode 16 or later:
 

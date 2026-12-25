@@ -34,6 +34,7 @@ targets:
         LSApplicationCategoryType: public.app-category.healthcare-fitness
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes: [audio]
+        NSMicrophoneUsageDescription: Brown Town listens to how loud the room is so it can cover sudden sounds. Nothing is recorded or sent anywhere.
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

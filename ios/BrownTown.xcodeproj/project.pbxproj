@@ -11,6 +11,7 @@
 		123F9E2BF4107DF942BB7164 /* Player.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85FD234570F5DDB78C40A93E /* Player.swift */; };
 		2090E492DE25972BE4C441A3 /* BrownTownCore in Frameworks */ = {isa = PBXBuildFile; productRef = 9A8A19F81AA0CA42C99EE570 /* BrownTownCore */; };
 		211A4E312C43329972C9ADAA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2A136C51EE15DCE290F84441 /* Assets.xcassets */; };
+		80AB59610789D4807EFA693B /* DemoRoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE1DD98E973E7559449FDD0C /* DemoRoom.swift */; };
 		9632E57535872F2618408F7C /* PlaybackUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE35E5965F64A4916F69DCA7 /* PlaybackUITests.swift */; };
 		CB70B775A9A47FA9B9114E43 /* NoiseEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 077939D412DB2893EA679BD7 /* NoiseEngine.swift */; };
 		E284ED2A7AC53B0F67463CA0 /* BrownTownApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4EE38ED229C7565B569C640 /* BrownTownApp.swift */; };
@@ -39,6 +40,7 @@
 		BE35E5965F64A4916F69DCA7 /* PlaybackUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackUITests.swift; sourceTree = "<group>"; };
 		CED1A9076956145A75205EF8 /* BrownTownUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BrownTownUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D4EE38ED229C7565B569C640 /* BrownTownApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrownTownApp.swift; sourceTree = "<group>"; };
+		FE1DD98E973E7559449FDD0C /* DemoRoom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoRoom.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -69,6 +71,7 @@
 				2A136C51EE15DCE290F84441 /* Assets.xcassets */,
 				D4EE38ED229C7565B569C640 /* BrownTownApp.swift */,
 				B61999FAB63E97EACB7A2462 /* ContentView.swift */,
+				FE1DD98E973E7559449FDD0C /* DemoRoom.swift */,
 				3AA850FCD9299C6974F7A8A8 /* Info.plist */,
 				077939D412DB2893EA679BD7 /* NoiseEngine.swift */,
 				85FD234570F5DDB78C40A93E /* Player.swift */,
@@ -209,6 +212,7 @@
 			files = (
 				E284ED2A7AC53B0F67463CA0 /* BrownTownApp.swift in Sources */,
 				0408BF187EFCF6B97CCB3D56 /* ContentView.swift in Sources */,
+				80AB59610789D4807EFA693B /* DemoRoom.swift in Sources */,
 				CB70B775A9A47FA9B9114E43 /* NoiseEngine.swift in Sources */,
 				123F9E2BF4107DF942BB7164 /* Player.swift in Sources */,
 				F9AA612379684D6C7B25DB5F /* Shortcuts.swift in Sources */,

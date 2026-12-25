@@ -8,13 +8,14 @@ struct ContentView: View {
         // An iPhone on its side is too short to stack everything.
         let layout = verticalSizeClass == .compact
             ? AnyLayout(HStackLayout(spacing: 48))
-            : AnyLayout(VStackLayout(spacing: 48))
+            : AnyLayout(VStackLayout(spacing: 36))
 
         layout {
             PlayButton(isPlaying: player.isPlaying, action: { player.toggle() })
-            VStack(spacing: 32) {
+            VStack(spacing: 24) {
                 message
                 ToneSlider(tone: $player.tone)
+                RoomToggle(player: player)
             }
             .frame(maxWidth: 420)
         }
@@ -76,6 +77,36 @@ private struct ToneSlider: View {
             .font(.footnote)
             .foregroundStyle(Color.cream.opacity(0.7))
             .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct RoomToggle: View {
+    @ObservedObject var player: Player
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle(isOn: Binding(
+                get: { player.matchesRoom },
+                set: { player.setMatchesRoom($0) }
+            )) {
+                Text("Match the room")
+                    .foregroundStyle(Color.cream)
+            }
+            .tint(Color.ember)
+            .accessibilityIdentifier("roomToggle")
+
+            if player.isListening {
+                ProgressView(value: player.roomLevel)
+                    .tint(Color.ember)
+                    .animation(.easeInOut(duration: 1), value: player.roomLevel)
+                    .accessibilityHidden(true)
+            }
+            Text(player.roomStatus)
+                .font(.footnote)
+                .foregroundStyle(Color.cream.opacity(0.7))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("roomStatus")
         }
     }
 }

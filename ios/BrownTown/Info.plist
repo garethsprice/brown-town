@@ -24,6 +24,8 @@
 	<false/>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.healthcare-fitness</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Brown Town listens to how loud the room is so it can cover sudden sounds. Nothing is recorded or sent anywhere.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

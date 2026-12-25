@@ -18,14 +18,25 @@ final class Player: ObservableObject {
         }
     }
 
+    /// The setting. `isListening` says whether the microphone is really in use.
+    @Published private(set) var matchesRoom: Bool
+    @Published private(set) var isListening = false
+    @Published private var room = NoiseEngine.RoomReading()
+    @Published private var roomNotice: String?
+
     private static let toneKey = "tone"
+    private static let roomKey = "matchesRoom"
     private let noise = NoiseEngine()
     private var resumeAfterInterruption = false
-    private var pendingPause: Task<Void, Never>?
+    private var transition: Task<Void, Never>?
 
     private init() {
         tone = UserDefaults.standard.object(forKey: Self.toneKey) as? Float ?? Tone.standard
+        matchesRoom = UserDefaults.standard.bool(forKey: Self.roomKey)
         noise.setTone(tone)
+        noise.onRoomReading = { [weak self] reading in
+            Task { @MainActor in self?.room = reading }
+        }
         setUpRemoteCommands()
         observeAudioSession()
     }
@@ -36,6 +47,7 @@ final class Player: ObservableObject {
 
     func play() {
         guard !isPlaying else { return }
+        noise.forgetRoom()
         do {
             try startAudio()
             phrase = LaunchPhrases.random()
@@ -53,28 +65,113 @@ final class Player: ObservableObject {
         isPlaying = false
         noise.fadeOut()
         updateNowPlaying()
-        pendingPause = Task { [weak self] in
+        transition = Task { [weak self] in
             try? await Task.sleep(for: .seconds(NoiseEngine.fadeSeconds + 0.1))
             guard !Task.isCancelled else { return }
-            self?.noise.pause()
+            self?.silence()
+        }
+    }
+
+    // MARK: - Matching the room
+
+    /// 0 at the quietest, 1 at the loudest.
+    var roomLevel: Double {
+        let range = RoomFollower.loudest - RoomFollower.quietest
+        return Double(min(max((room.target - RoomFollower.quietest) / range, 0), 1))
+    }
+
+    var roomStatus: String {
+        if let roomNotice { return roomNotice }
+        guard matchesRoom else { return "Uses the microphone to play louder when the room gets louder." }
+        guard isListening else { return "Starts listening when you press play. Nothing is recorded." }
+        if room.isLearning { return "Learning how your room sounds…" }
+        let change = Int((room.target - RoomFollower.startLevel).rounded())
+        if change > 0 { return "The room got louder. Playing \(change) dB louder." }
+        if change < 0 { return "The room is quieter. Playing \(-change) dB softer." }
+        return "Listening. Set your volume so it sounds right now."
+    }
+
+    func setMatchesRoom(_ on: Bool) {
+        guard on else { return applyMatchesRoom(false, notice: nil) }
+        Task {
+            if await NoiseEngine.requestMicrophone() {
+                applyMatchesRoom(true, notice: nil)
+            } else {
+                applyMatchesRoom(false, notice: "To use this, allow the microphone in Settings > Brown Town.")
+            }
+        }
+    }
+
+    private func applyMatchesRoom(_ on: Bool, notice: String?) {
+        roomNotice = notice
+        guard on != matchesRoom else { return }
+        matchesRoom = on
+        UserDefaults.standard.set(on, forKey: Self.roomKey)
+        noise.forgetRoom()
+        guard isPlaying else { return }
+        // Fade out, swap the audio setup, fade back in.
+        transition?.cancel()
+        noise.fadeOut()
+        transition = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(NoiseEngine.fadeSeconds + 0.1))
+            guard !Task.isCancelled, let self, self.isPlaying else { return }
+            self.noise.pause()
+            self.restart()
         }
     }
 
     private func startAudio() throws {
-        pendingPause?.cancel()
-        let session = AVAudioSession.sharedInstance()
-        // .playback carries on with the screen locked and the silent switch on.
-        try session.setCategory(.playback, mode: .default)
-        try session.setActive(true)
-        try noise.start()
+        transition?.cancel()
+        roomNotice = nil
+        isListening = false
+        if matchesRoom {
+            do {
+                try startListening()
+                isListening = true
+            } catch {
+                // Sleep comes first: without a microphone, play at a steady level.
+                roomNotice = "Can't use the microphone right now, so the volume is staying steady."
+            }
+        }
+        if !isListening { try startSteady() }
         isPlaying = true
         errorMessage = nil
     }
 
+    private func startSteady() throws {
+        let session = AVAudioSession.sharedInstance()
+        // .playback carries on with the screen locked and the silent switch on.
+        try session.setCategory(.playback, mode: .default)
+        try session.setActive(true)
+        try noise.start(listening: false)
+    }
+
+    private func startListening() throws {
+        let session = AVAudioSession.sharedInstance()
+        // .measurement stops iOS evening out the microphone's level. A2DP keeps
+        // Bluetooth headphones in high quality, with the phone's own microphone.
+        try session.setCategory(
+            .playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetoothA2DP]
+        )
+        try session.setActive(true)
+        if let builtIn = session.availableInputs?.first(where: { $0.portType == .builtInMic }) {
+            try? session.setPreferredInput(builtIn)
+        }
+        try noise.start(listening: true)
+    }
+
+    /// Ends playback, and lets go of the microphone if we had it.
+    private func silence() {
+        noise.pause()
+        guard isListening else { return }
+        isListening = false
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+    }
+
     /// Stops at once, with no fade.
     private func halt() {
-        pendingPause?.cancel()
-        noise.pause()
+        transition?.cancel()
+        silence()
         isPlaying = false
         updateNowPlaying()
     }
@@ -105,13 +202,13 @@ final class Player: ObservableObject {
         }
         observe(AVAudioSession.mediaServicesWereResetNotification) { player, _ in
             let wasPlaying = player.isPlaying
-            player.noise.rebuild()
+            player.noise.discard()
             player.isPlaying = false
             if wasPlaying { player.restart() }
         }
         observe(.AVAudioEngineConfigurationChange) { player, _ in
             // The output changed (say, to Bluetooth), which stops the engine.
-            if player.isPlaying, !player.noise.graph.isRunning { player.restart() }
+            if player.isPlaying, !player.noise.isRunning { player.restart() }
         }
     }
 
