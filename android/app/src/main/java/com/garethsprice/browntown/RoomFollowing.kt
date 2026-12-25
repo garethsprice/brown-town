@@ -78,8 +78,10 @@ class RoomMeter(sampleRate: Double) {
 
     private val bands = LISTENING_BANDS.map { Band(it, sampleRate) }
 
-    fun process(samples: FloatArray, count: Int = samples.size): FloatArray =
-        FloatArray(bands.size) { i ->
+    fun process(samples: FloatArray, count: Int = samples.size): FloatArray {
+        // Exact zeros come from a muted microphone, never from a real room.
+        if ((0 until count).all { samples[it] == 0f }) return FloatArray(bands.size) { SILENCE }
+        return FloatArray(bands.size) { i ->
             val band = bands[i]
             for (n in 0 until count) {
                 val y = band.second.process(band.first.process(samples[n].toDouble()))
@@ -87,6 +89,7 @@ class RoomMeter(sampleRate: Double) {
             }
             max(SILENCE, (10 * log10(band.power + 1e-12)).toFloat())
         }
+    }
 
     companion object {
         const val SILENCE = -120f
@@ -96,6 +99,7 @@ class RoomMeter(sampleRate: Double) {
 /** Decides how loud the noise should be, from what the room is doing. */
 class RoomFollower {
     private var elapsed = 0.0
+    private var check = EchoCheck()
     private var settle = SETTLE_SECONDS
     /** Time left for our own sound to ease down after a relearn. */
     private var easing = 0.0
@@ -126,6 +130,7 @@ class RoomFollower {
         learned.clear()
         usual = null
         recent.clear()
+        check = EchoCheck()
         target = START_LEVEL
     }
 
@@ -133,9 +138,13 @@ class RoomFollower {
     @Synchronized
     fun update(room: FloatArray, seconds: Double): Float {
         easing = max(0.0, easing - seconds)
-        // Pure silence means the system has muted the microphone, not a quiet room.
+        // Silence means the system has muted the microphone, not a quiet room.
         if (room.all { it <= RoomMeter.SILENCE + 1 }) {
             silentFor += seconds
+            if (isLearning) {
+                elapsed = 0.0
+                learned.clear()
+            }
             return target
         }
         silentFor = 0.0
@@ -149,8 +158,20 @@ class RoomFollower {
         // Older and quieter readings can never be the maximum again.
         recent.removeAll { it.age > HOLD_SECONDS || it.level <= wanted }
         recent.addLast(Reading(wanted))
+        val before = target
         target = recent.first().level
-        return target
+        if (target <= START_LEVEL + 1 || target > before + 1) {
+            check = EchoCheck()
+            return target
+        }
+        return when (check.update(change, seconds)) {
+            EchoCheck.Verdict.CARRY_ON -> target
+            EchoCheck.Verdict.DIP -> target - EchoCheck.DIP
+            EchoCheck.Verdict.IT_WAS_US -> {
+                relearn()
+                target
+            }
+        }
     }
 
     private fun learn(room: FloatArray, seconds: Double): Float {
@@ -183,8 +204,61 @@ class RoomFollower {
         private const val DEAF_SECONDS = 10.0
         /** Ignores changes this small (dB). */
         private const val DEAD_BAND = 4f
-        /** Must stay below 1: then, even if it hears itself, it settles back down. */
+        /** Must stay below 1, so hearing a little of itself can't build up for ever. */
         private const val SLOPE = 0.75f
+    }
+}
+
+/**
+ * Finds out whether a lasting "loud room" is really our own echo, which can grow
+ * without us knowing: a speaker's own volume knob, or a phone that got moved.
+ *
+ * It dips our level a little. If the room gets quieter too, it was us.
+ */
+private class EchoCheck {
+    enum class Verdict { CARRY_ON, DIP, IT_WAS_US }
+
+    private var due = FIRST_AFTER
+    private var time = 0.0
+    private var before = Average()
+    private var after = Average()
+
+    private class Average {
+        private var sum = 0f
+        private var count = 0
+        val value get() = sum / max(count, 1)
+
+        fun add(x: Float) {
+            sum += x
+            count++
+        }
+    }
+
+    fun update(change: Float, seconds: Double): Verdict {
+        time += seconds
+        if (time < due) {
+            if (time > due - AVERAGE_SECONDS) before.add(change)
+            return Verdict.CARRY_ON
+        }
+        if (time < due + DIP_SECONDS) {
+            if (time > due + DIP_SECONDS - AVERAGE_SECONDS) after.add(change)
+            return Verdict.DIP
+        }
+        if (before.value - after.value > DIP / 2) return Verdict.IT_WAS_US
+        time = 0.0
+        due = AGAIN_AFTER
+        before = Average()
+        after = Average()
+        return Verdict.CARRY_ON
+    }
+
+    companion object {
+        const val DIP = 4f
+        private const val FIRST_AFTER = 120.0
+        /** Real noise can last for hours, so don't keep dipping through it. */
+        private const val AGAIN_AFTER = 900.0
+        private const val DIP_SECONDS = 30.0
+        private const val AVERAGE_SECONDS = 5.0
     }
 }
 

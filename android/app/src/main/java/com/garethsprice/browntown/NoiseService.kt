@@ -112,6 +112,7 @@ class NoiseService : LifecycleService() {
         unregisterReceiver(unplugged)
         audio.abandonAudioFocusRequest(focus)
         session.release()
+        getSystemService(NotificationManager::class.java).cancel(NOTIFICATION)
         wakeLock.release()
         Player.update { it.copy(isPlaying = false, isWaiting = false, isListening = false) }
         super.onDestroy()
@@ -129,7 +130,6 @@ class NoiseService : LifecycleService() {
         Player.update {
             it.copy(
                 phrase = if (it.isPlaying) it.phrase else LAUNCH_PHRASES.random(),
-                target = RoomFollower.START_LEVEL,
             )
         }
         // Android insists on this straight after the service starts.
@@ -269,6 +269,7 @@ class NoiseService : LifecycleService() {
         engine?.fadeOut() // It finishes the fade by itself.
         engine = null
         halt()
+        Player.update { it.copy(target = RoomFollower.START_LEVEL) }
         audio.abandonAudioFocusRequest(focus)
         leaveForeground()
     }
@@ -337,7 +338,8 @@ class NoiseService : LifecycleService() {
 
     @SuppressLint("NotificationPermission") // Media player notifications are exempt.
     private fun showState() {
-        val isPlaying = Player.state.value.isPlaying
+        val state = Player.state.value
+        val isActive = state.isPlaying || state.isWaiting // Either way, offer Stop.
         session.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(
@@ -345,12 +347,16 @@ class NoiseService : LifecycleService() {
                         PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP,
                 )
                 .setState(
-                    if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
-                    PlaybackState.PLAYBACK_POSITION_UNKNOWN, if (isPlaying) 1f else 0f,
+                    when {
+                        state.isPlaying -> PlaybackState.STATE_PLAYING
+                        state.isWaiting -> PlaybackState.STATE_BUFFERING
+                        else -> PlaybackState.STATE_PAUSED
+                    },
+                    PlaybackState.PLAYBACK_POSITION_UNKNOWN, if (state.isPlaying) 1f else 0f,
                 )
                 .build(),
         )
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(isPlaying))
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(isActive))
     }
 
     private fun notification(isPlaying: Boolean): Notification {

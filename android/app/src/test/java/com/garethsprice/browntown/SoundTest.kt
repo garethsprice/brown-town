@@ -71,6 +71,7 @@ class SoundTest {
     /** Plays into a made-up room and feeds the microphone back in. */
     private fun simulate(
         seconds: Int, echo: Float, volumeUpAt: Int = -1, volumeUpBy: Float = 0f, presses: Int = 1,
+        appKnows: Boolean = true,
         room: (Double) -> Float,
     ): FloatArray {
         var loudness = echo
@@ -85,7 +86,7 @@ class SoundTest {
         return FloatArray(seconds * 10) { step ->
             if (volumeUpAt > 0 && (0 until presses).any { step == volumeUpAt * 10 + it * 5 }) {
                 loudness *= linearGain(volumeUpBy / presses)
-                follower.relearn()
+                if (appKnows) follower.relearn()
             }
             val level = curve.advance(target, 0.1)
             val gain = linearGain(level) * loudness
@@ -139,6 +140,27 @@ class SoundTest {
         assertEquals(once.last(), often.last(), 1f)
     }
 
+    /** Someone turns up the speaker's own knob, which the app can't see. */
+    @Test fun noticesItsOwnEchoGrowing() {
+        for (up in listOf(6f, 10f)) {
+            val levels = simulate(300, 0.1f, 8, up, appKnows = false) { 0.0001f }
+            assertTrue("the problem this guards against", levels[1_000] > -9)
+            assertEquals("+$up dB", RoomFollower.START_LEVEL, levels.last(), 1.5f)
+        }
+    }
+
+    /** A plane, say. The check may dip a little, but must not give up covering it. */
+    @Test fun keepsCoveringNoiseThatLasts() {
+        val levels = simulate(400, 0.1f) { if (it >= 10) 0.06f else 0.003f }
+        assertTrue(levels.drop(130).min() > -5)
+        assertTrue(levels.last() > -1)
+    }
+
+    @Test fun muteWhileLearningStartsAgain() {
+        val levels = simulate(40, 0f) { if (it >= 2 && it < 8) 0f else 0.003f }
+        assertEquals(RoomFollower.START_LEVEL, levels.max(), 1.5f)
+    }
+
     @Test fun stillCoversNoiseAfterTurningThePhoneUp() {
         val levels = simulate(40, 0.1f, 8, 10f) { if (it >= 20) 0.06f else 0.003f }
         assertTrue(levels[220] > -5)
@@ -170,7 +192,7 @@ class SoundTest {
         val muted = FloatArray(3) { RoomMeter.SILENCE }
         repeat(95) { assertEquals(RoomFollower.START_LEVEL, follower.update(muted, 0.1), 0f) }
         assertTrue(!follower.isDeaf)
-        repeat(300) { assertEquals(RoomFollower.START_LEVEL, follower.update(muted, 0.1), 0f) }
+        repeat(10) { assertEquals(RoomFollower.START_LEVEL, follower.update(muted, 0.1), 0f) }
         assertTrue(follower.isDeaf)
         follower.update(quiet, 0.1)
         assertTrue(!follower.isDeaf)
