@@ -81,6 +81,12 @@ final class RoomFollowingTests: XCTestCase {
         XCTAssertGreaterThan(levels[180], -5)
     }
 
+    func testMutedMicrophoneChangesNothing() {
+        for level in simulate(seconds: 40, echo: 0, room: { $0 < 20 ? 0.003 : 0 }) {
+            XCTAssertEqual(level, RoomFollower.startLevel, accuracy: 1.5)
+        }
+    }
+
     func testCurveNeverOvershoots() {
         var curve = GentleCurve(level: -12)
         for _ in 0..<5 { _ = curve.advance(towards: 0, seconds: 0.08) }

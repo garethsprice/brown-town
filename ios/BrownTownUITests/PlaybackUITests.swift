@@ -35,7 +35,11 @@ final class PlaybackUITests: XCTestCase {
         let toggle = app.switches["roomToggle"]
         flip(toggle)
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
-        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        // A simulator can take a long time to answer, with or without asking.
+        for _ in 0 ..< 60 where toggle.value as? String != "1" {
+            if allow.exists { allow.tap() }
+            sleep(1)
+        }
         expect(toggle, toBe: "1")
         sleep(5)
         attachScreenshot("Matching the room")

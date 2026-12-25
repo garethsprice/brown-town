@@ -128,6 +128,7 @@ public struct RoomFollower {
     private var elapsed = 0.0
     private var learned: [[Float]] = []
     private var usual: [Float]?
+    private var target = Self.startLevel
     private var recent: [(age: Double, level: Float)] = []
 
     public init() {}
@@ -136,9 +137,12 @@ public struct RoomFollower {
 
     /// Returns the level to move towards, in dB below full level.
     public mutating func update(room: [Float], seconds: Double) -> Float {
+        // Pure silence means the system has muted the microphone, or it hasn't
+        // woken up yet. It isn't a quiet room.
+        guard room.contains(where: { $0 > RoomMeter.silence + 1 }) else { return target }
         guard let usual else {
             learn(room, seconds)
-            return Self.startLevel
+            return target
         }
         let change = zip(room, usual).map { $0 - $1 }.max() ?? 0
         let beyond = change > 0 ? max(0, change - Self.deadBand) : min(0, change + Self.deadBand)
@@ -148,12 +152,11 @@ public struct RoomFollower {
         // Older and quieter readings can never be the maximum again.
         recent.removeAll { $0.age > Self.holdSeconds || $0.level <= wanted }
         recent.append((0, wanted))
-        return recent[0].level
+        target = recent[0].level
+        return target
     }
 
     private mutating func learn(_ room: [Float], _ seconds: Double) {
-        // A microphone that hasn't woken up yet reads as pure silence.
-        guard room.contains(where: { $0 > RoomMeter.silence + 1 }) else { return }
         elapsed += seconds
         guard elapsed > Self.settleSeconds else { return }
         learned.append(room)
