@@ -31,10 +31,32 @@ Some things it will say to you on the way in:
 - When playback nears the end, it enqueues the same track again for a gapless loop
 - Deployed across NA, EU, and FE regions
 
+## iPhone and iPad app
+
+The `ios/` folder holds a native app for travelling. It makes the noise on the device, so it needs no network, no Alexa and no audio file, and it never loops.
+
+- Keeps playing with the screen locked, with controls on the lock screen
+- Say "Hey Siri, take me to Brown Town" or "Hey Siri, stop Brown Town"
+- Starts again after a phone call, and stops if your headphones come out
+- A tone slider: deeper for headphones, brighter for small built-in speakers
+- Needs iOS or iPadOS 17 or later
+
+To install it you need a Mac with Xcode 16 or later:
+
+1. Open `ios/BrownTown.xcodeproj`
+2. Select the BrownTown target, then **Signing & Capabilities**, and choose your team. If Xcode says the bundle identifier is taken, change it to one of your own
+3. Plug in your iPhone or iPad, choose it at the top of the window, and press Run
+4. If iOS asks, turn on Developer Mode (Settings > Privacy & Security) and trust your certificate (Settings > General > VPN & Device Management)
+
+With a free Apple ID the app stops opening after 7 days and has to be installed again. With a paid Apple Developer account it lasts up to a year.
+
+`ios/project.yml` is the source for the Xcode project. After changing it, run `xcodegen` in `ios/`. To test the noise generator on a Mac or Linux, run `swift test --package-path ios/BrownTownCore`.
+
 ## Project structure
 
 ```
 ├── skill.json.example                  # Alexa skill manifest (template)
+├── ios/                                # iPhone and iPad app
 ├── interactionModels/custom/en-US.json # Voice interaction model
 └── lambda/
     ├── index.js                        # Lambda handler (skill logic)

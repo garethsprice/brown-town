@@ -1,0 +1,32 @@
+name: iOS
+on:
+  push:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [iPhone, iPad]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the noise generator
+        if: matrix.family == 'iPhone'
+        run: swift test --package-path ios/BrownTownCore
+      - name: Build and test the app
+        run: |
+          id=$(xcrun simctl list devices available -j | jq -r --arg f "${{ matrix.family }}" \
+            '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith($f))][0].udid')
+          xcodebuild test -project ios/BrownTown.xcodeproj -scheme BrownTown \
+            -destination "id=$id" -resultBundlePath result.xcresult CODE_SIGN_IDENTITY=-
+      - name: Keep screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ matrix.family }}
+          path: result.xcresult
