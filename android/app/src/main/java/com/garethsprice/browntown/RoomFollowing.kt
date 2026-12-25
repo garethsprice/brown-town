@@ -97,6 +97,8 @@ class RoomMeter(sampleRate: Double) {
 class RoomFollower {
     private var elapsed = 0.0
     private var settle = SETTLE_SECONDS
+    /** Time left for our own sound to ease down after a relearn. */
+    private var easing = 0.0
     private var silentFor = 0.0
     private val learned = mutableListOf<FloatArray>()
     private var usual: FloatArray? = null
@@ -118,7 +120,8 @@ class RoomFollower {
     @Synchronized
     fun relearn() {
         // If we had turned up, ease back down first, or we'd learn our own echo.
-        settle = if (target > START_LEVEL + 1) HOLD_SECONDS else SETTLE_SECONDS
+        if (target > START_LEVEL + 1) easing = HOLD_SECONDS
+        settle = max(easing, SETTLE_SECONDS)
         elapsed = 0.0
         learned.clear()
         usual = null
@@ -129,6 +132,7 @@ class RoomFollower {
     /** Returns the level to move towards, in dB below full level. */
     @Synchronized
     fun update(room: FloatArray, seconds: Double): Float {
+        easing = max(0.0, easing - seconds)
         // Pure silence means the system has muted the microphone, not a quiet room.
         if (room.all { it <= RoomMeter.SILENCE + 1 }) {
             silentFor += seconds

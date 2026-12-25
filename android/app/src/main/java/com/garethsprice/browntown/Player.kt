@@ -12,6 +12,8 @@ import kotlin.math.roundToInt
 
 data class PlayerState(
     val isPlaying: Boolean = false,
+    /** Interrupted or retrying, and due to carry on by itself. Stop cancels it. */
+    val isWaiting: Boolean = false,
     val phrase: String = "Ready when you are.",
     val tone: Float = Tone.STANDARD,
     /** The setting. [isListening] says whether the microphone is really in use. */
@@ -62,7 +64,7 @@ object Player {
     fun update(change: (PlayerState) -> PlayerState) = mutableState.update(change)
 
     fun toggle(context: Context) {
-        if (state.value.isPlaying) send(context, NoiseService.STOP) else play(context)
+        if (state.value.isPlaying || state.value.isWaiting) send(context, NoiseService.STOP) else play(context)
     }
 
     fun setTone(context: Context, tone: Float) {

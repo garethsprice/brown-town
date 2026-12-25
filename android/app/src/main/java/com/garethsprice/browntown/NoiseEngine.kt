@@ -7,8 +7,11 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.AudioRouting
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import android.util.Log
 import kotlin.concurrent.thread
@@ -47,6 +50,10 @@ class NoiseEngine(
             microphone?.release()
             throw e
         }
+        // Moving to other headphones or speakers changes what the microphone hears of us.
+        speaker.addOnRoutingChangedListener(
+            AudioRouting.OnRoutingChangedListener { follower?.relearn() }, Handler(Looper.getMainLooper()),
+        )
         thread(name = "noise") { play(speaker) }
         if (microphone != null && follower != null) {
             thread(name = "room") { listen(microphone, follower) }

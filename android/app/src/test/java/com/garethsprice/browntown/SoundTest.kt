@@ -70,7 +70,8 @@ class SoundTest {
 
     /** Plays into a made-up room and feeds the microphone back in. */
     private fun simulate(
-        seconds: Int, echo: Float, volumeUpAt: Int = -1, volumeUpBy: Float = 0f, room: (Double) -> Float,
+        seconds: Int, echo: Float, volumeUpAt: Int = -1, volumeUpBy: Float = 0f, presses: Int = 1,
+        room: (Double) -> Float,
     ): FloatArray {
         var loudness = echo
         val noise = BrownNoiseGenerator(rate, 11)
@@ -82,8 +83,8 @@ class SoundTest {
         var target = RoomFollower.START_LEVEL
         val mic = FloatArray(4_800)
         return FloatArray(seconds * 10) { step ->
-            if (step == volumeUpAt * 10) {
-                loudness *= linearGain(volumeUpBy)
+            if (volumeUpAt > 0 && (0 until presses).any { step == volumeUpAt * 10 + it * 5 }) {
+                loudness *= linearGain(volumeUpBy / presses)
                 follower.relearn()
             }
             val level = curve.advance(target, 0.1)
@@ -127,6 +128,15 @@ class SoundTest {
             val after = simulate(200, 0.1f, 20, up) { if (it >= 10 && it < 13) 0.2f else 0.0001f }
             assertEquals("+$up dB", RoomFollower.START_LEVEL, after.last(), 2f)
         }
+    }
+
+    /** Volume buttons send several steps, and a slider sends many. */
+    @Test fun severalVolumeStepsActLikeOne() {
+        val room = { t: Double -> if ((t >= 10 && t < 13) || t >= 100) 0.2f else 0.0001f }
+        val once = simulate(110, 0.3f, 20, 6f, room = room)
+        val often = simulate(110, 0.3f, 20, 6f, presses = 4, room = room)
+        assertEquals(RoomFollower.START_LEVEL, often[990], 1f)
+        assertEquals(once.last(), often.last(), 1f)
     }
 
     @Test fun stillCoversNoiseAfterTurningThePhoneUp() {

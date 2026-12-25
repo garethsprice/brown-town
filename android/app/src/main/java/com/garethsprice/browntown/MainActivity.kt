@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
 private fun Screen() {
     val state by Player.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val button = @Composable { PlayButton(state.isPlaying) { Player.toggle(context) } }
+    val button = @Composable { PlayButton(state.isPlaying || state.isWaiting) { Player.toggle(context) } }
     val controls = @Composable {
         Column(
             Modifier.widthIn(max = 420.dp).padding(horizontal = 32.dp),
