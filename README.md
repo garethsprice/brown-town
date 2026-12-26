@@ -57,10 +57,24 @@ With a free Apple ID the app stops opening after 7 days and has to be installed 
 
 `ios/project.yml` is the source for the Xcode project. After changing it, run `xcodegen` in `ios/`. To test the noise generator on a Mac or Linux, run `swift test --package-path ios/BrownTownCore`.
 
+## Android app
+
+The `android/` folder holds the same app for Android 10 and later: brown noise made on the phone, Match the room, the tone slider and lock screen controls. It has no internet permission.
+
+Build it on Linux or a Mac with the Android SDK:
+
+```
+cd android
+./gradlew testDebugUnitTest assembleRelease
+```
+
+Then copy `app/build/outputs/apk/release/app-release.apk` to your phone and open it. It is signed with your local debug key, which is fine for installing it yourself but not for the Play Store.
+
 ## Project structure
 
 ```
 ├── skill.json.example                  # Alexa skill manifest (template)
+├── android/                            # Android app
 ├── ios/                                # iPhone and iPad app
 ├── interactionModels/custom/en-US.json # Voice interaction model
 └── lambda/

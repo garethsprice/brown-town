@@ -4,3 +4,8 @@ node_modules/
 DerivedData/
 xcuserdata/
 *.xcresult
+.gradle/
+.kotlin/
+build/
+local.properties
+*.apk
