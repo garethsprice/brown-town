@@ -50,6 +50,24 @@ final class TownTests: XCTestCase {
         XCTAssertLessThan(deep * 1.5, bright, "deep \(deep), bright \(bright)")
     }
 
+    func testListensAgainWhenItShould() {
+        func listens(isStill: Bool, tones: [Double], seconds: Double) -> Int {
+            var sky = StaticSky()
+            sky.fit(width: 390, height: 844)
+            var count = 0
+            for tone in tones {
+                for _ in 0 ..< Int(seconds * 10) {
+                    sky.step(seconds: 0.1, tone: tone, isStill: isStill) { _, _ in count += 1 }
+                }
+            }
+            return count
+        }
+        XCTAssertEqual(listens(isStill: false, tones: [0.2], seconds: 6), 1)
+        XCTAssertEqual(listens(isStill: false, tones: [0.2], seconds: 10), 2, "drifts on to new sound")
+        XCTAssertEqual(listens(isStill: true, tones: [0.2], seconds: 30), 1, "nothing jumps with Reduce Motion")
+        XCTAssertEqual(listens(isStill: true, tones: [0.2, 0.8], seconds: 2), 2, "follows the slider")
+    }
+
     func testSilenceGivesAFlatSky() {
         var sky = StaticSky()
         sky.fit(width: 390, height: 844)

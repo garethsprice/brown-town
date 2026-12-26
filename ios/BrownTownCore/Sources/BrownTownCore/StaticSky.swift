@@ -55,7 +55,8 @@ public struct StaticSky {
     ) {
         time += seconds
         age += seconds
-        if age > 7 || (abs(tone - sampledTone) > 0.02 && age > 0.3) {
+        // With Reduce Motion the pattern only changes when the tone does.
+        if age == .infinity || (age > 7 && !isStill) || (abs(tone - sampledTone) > 0.02 && age > 0.3) {
             listen(&left, &right)
             sampledTone = tone
             age = 0

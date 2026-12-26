@@ -38,7 +38,7 @@ struct ContentView: View {
                     // The first touch only wakes the screen.
                     Color.clear
                         .contentShape(Rectangle())
-                        .onTapGesture { touches += 1 }
+                        .gesture(DragGesture(minimumDistance: 0).onEnded { _ in touches += 1 })
                         .accessibilityHidden(true)
                 }
             }
@@ -54,7 +54,7 @@ struct ContentView: View {
         .persistentSystemOverlays(isAsleep ? .hidden : .automatic)
         .task(id: Wakefulness(
             isActive: isActive, isOpen: scenePhase == .active, tone: player.tone,
-            matchesRoom: player.matchesRoom, touches: touches
+            matchesRoom: player.matchesRoom, touches: touches, hasAssistant: isVoiceOverOn || isSwitchControlOn
         )) {
             isAsleep = false
             // VoiceOver and Switch Control don't send touches, so they couldn't wake it.
@@ -70,9 +70,10 @@ struct ContentView: View {
         var tone: Float
         var matchesRoom: Bool
         var touches: Int
+        var hasAssistant: Bool
     }
 
-    private var veil: Double { isAsleep ? 0.28 : light.isDark ? 0.8 : 1 }
+    private var veil: Double { isAsleep ? 0.28 : light.isDark ? 0.9 : 1 }
 
     private func picture(_ frame: Frame) -> some View {
         let input = TownScene.Input(
@@ -104,17 +105,17 @@ struct ContentView: View {
                         .offset(y: frame.baseline(i) - 1.026 * frame.title)
                 }
             }
-            .accessibilityElement(children: .ignore)
+            .accessibilityElement(children: .combine)
             .accessibilityLabel("Brown Town")
             .accessibilityAddTraits(.isHeader)
 
             Text(player.errorMessage ?? player.phrase)
-                .font(.custom("Jost-Regular", fixedSize: 18 * frame.textUnit * min(frame.textSize, 1.35)))
+                .font(.custom("Jost-Regular", fixedSize: frame.phrase))
                 .lineSpacing(-1)
                 .frame(width: frame.u(frame.isWide ? 480 : 290), alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .contentTransition(.identity)
-                .offset(y: frame.baseline(lines.count - 1) + frame.u(18))
+                .offset(y: frame.phraseTop)
                 .accessibilityIdentifier("phrase")
         }
         .foregroundStyle(palette.ink.color)
@@ -162,6 +163,8 @@ private struct Frame {
     /// The phone's text size, up to what fits.
     let textSize: CGFloat
     let layout: TownScene.Layout
+    /// The phrase has the moon below it, so it can't grow as much as the controls.
+    let phrase, phraseTop: CGFloat
     private let titleTop: CGFloat
 
     init(size: CGSize, insets: EdgeInsets, textSize: CGFloat) {
@@ -178,12 +181,17 @@ private struct Frame {
         titleTop = max(insets.top / unit + 26, isWide ? 56 : 90)
 
         let units = CGSize(width: full.width / unit, height: full.height / unit)
+        phrase = 18 * max(unit, 0.85) * min(self.textSize, 1.2)
+        let titleBottom = titleTop + (isWide ? 68 * 0.669 : 84 * (0.669 + 0.88))
+        phraseTop = (titleBottom + 18) * unit
+        // Leaves room for three lines above the moon. On a short phone it sits lower, by the hills.
+        let phraseBottom = (phraseTop + 3.2 * 1.3 * phrase) / unit
         layout = TownScene.Layout(
             size: units,
             text: CGRect(x: 0, y: titleTop - 16, width: isWide ? 560 : 350, height: isWide ? 120 : 230),
             moon: isWide
                 ? CGPoint(x: units.width - right / unit - 122, y: units.height * 0.3)
-                : CGPoint(x: units.width - 100, y: units.height * 0.424),
+                : CGPoint(x: units.width - 100, y: max(units.height * 0.424, phraseBottom + 4 + TownScene.moonRadius)),
             controlsTop: .infinity
         )
     }
