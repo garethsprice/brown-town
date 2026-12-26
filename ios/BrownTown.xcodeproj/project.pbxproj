@@ -1,0 +1,519 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0408BF187EFCF6B97CCB3D56 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B61999FAB63E97EACB7A2462 /* ContentView.swift */; };
+		0AD75411B70B42D57B2B52F7 /* TownScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = F60E54D9C92D42ACAEB3E94D /* TownScene.swift */; };
+		123F9E2BF4107DF942BB7164 /* Player.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85FD234570F5DDB78C40A93E /* Player.swift */; };
+		2090E492DE25972BE4C441A3 /* BrownTownCore in Frameworks */ = {isa = PBXBuildFile; productRef = 9A8A19F81AA0CA42C99EE570 /* BrownTownCore */; };
+		211A4E312C43329972C9ADAA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2A136C51EE15DCE290F84441 /* Assets.xcassets */; };
+		33036B4916B49372A85D1C31 /* RoomLight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2887B4DB16E2B2F7E3E77F40 /* RoomLight.swift */; };
+		52AE7CE8D0E61DFE37F2DCA9 /* Jost-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FFFED71B74FF78670F100794 /* Jost-Regular.ttf */; };
+		6D8FF0F801876D6859B78D5A /* Jost-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7AFBF084EF4AC48A05546B2B /* Jost-OFL.txt */; };
+		80AB59610789D4807EFA693B /* DemoRoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE1DD98E973E7559449FDD0C /* DemoRoom.swift */; };
+		9632E57535872F2618408F7C /* PlaybackUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE35E5965F64A4916F69DCA7 /* PlaybackUITests.swift */; };
+		9ABB48CD0AE036791C7BB047 /* Shrikhand-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 52E57658A9EB12350214B6F5 /* Shrikhand-Regular.ttf */; };
+		A3F605299EE3FA1DA4ADD00E /* Jost-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FEF22B473422F1089681FBE4 /* Jost-Medium.ttf */; };
+		B77FA754174BBA8C0BC64A8E /* SoundWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8416D59B4E25BC239653945B /* SoundWindow.swift */; };
+		CB70B775A9A47FA9B9114E43 /* NoiseEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 077939D412DB2893EA679BD7 /* NoiseEngine.swift */; };
+		E284ED2A7AC53B0F67463CA0 /* BrownTownApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4EE38ED229C7565B569C640 /* BrownTownApp.swift */; };
+		EB6780232227D7D37665CC95 /* Shrikhand-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 2B0C899349A7490DB5DA6EB6 /* Shrikhand-OFL.txt */; };
+		F9AA612379684D6C7B25DB5F /* Shortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6408B9BCF34E5BF7321D0C77 /* Shortcuts.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A77679AAD981C0BFAB549376 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 02D6A4ECF262828022AE589D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D95496E2E21AE46474E08B95;
+			remoteInfo = BrownTown;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		077939D412DB2893EA679BD7 /* NoiseEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoiseEngine.swift; sourceTree = "<group>"; };
+		2887B4DB16E2B2F7E3E77F40 /* RoomLight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomLight.swift; sourceTree = "<group>"; };
+		2A136C51EE15DCE290F84441 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		2B0C899349A7490DB5DA6EB6 /* Shrikhand-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Shrikhand-OFL.txt"; sourceTree = "<group>"; };
+		3AA850FCD9299C6974F7A8A8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		52E57658A9EB12350214B6F5 /* Shrikhand-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Shrikhand-Regular.ttf"; sourceTree = "<group>"; };
+		6408B9BCF34E5BF7321D0C77 /* Shortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shortcuts.swift; sourceTree = "<group>"; };
+		7AFBF084EF4AC48A05546B2B /* Jost-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Jost-OFL.txt"; sourceTree = "<group>"; };
+		8416D59B4E25BC239653945B /* SoundWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundWindow.swift; sourceTree = "<group>"; };
+		85FD234570F5DDB78C40A93E /* Player.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Player.swift; sourceTree = "<group>"; };
+		9AD1835B3904E6A7B24714B1 /* BrownTown.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = BrownTown.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B61999FAB63E97EACB7A2462 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		B9E1393B9F705AA78A546C16 /* BrownTownCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = BrownTownCore; path = BrownTownCore; sourceTree = SOURCE_ROOT; };
+		BE35E5965F64A4916F69DCA7 /* PlaybackUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackUITests.swift; sourceTree = "<group>"; };
+		CED1A9076956145A75205EF8 /* BrownTownUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BrownTownUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D4EE38ED229C7565B569C640 /* BrownTownApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrownTownApp.swift; sourceTree = "<group>"; };
+		F60E54D9C92D42ACAEB3E94D /* TownScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TownScene.swift; sourceTree = "<group>"; };
+		FE1DD98E973E7559449FDD0C /* DemoRoom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoRoom.swift; sourceTree = "<group>"; };
+		FEF22B473422F1089681FBE4 /* Jost-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Jost-Medium.ttf"; sourceTree = "<group>"; };
+		FFFED71B74FF78670F100794 /* Jost-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Jost-Regular.ttf"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A437E49857B1574F97EAB476 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2090E492DE25972BE4C441A3 /* BrownTownCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		2F03CDCC833FA5E0F98910C1 /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				FEF22B473422F1089681FBE4 /* Jost-Medium.ttf */,
+				7AFBF084EF4AC48A05546B2B /* Jost-OFL.txt */,
+				FFFED71B74FF78670F100794 /* Jost-Regular.ttf */,
+				2B0C899349A7490DB5DA6EB6 /* Shrikhand-OFL.txt */,
+				52E57658A9EB12350214B6F5 /* Shrikhand-Regular.ttf */,
+			);
+			path = Fonts;
+			sourceTree = "<group>";
+		};
+		5071A4246935CFCD769EAE51 = {
+			isa = PBXGroup;
+			children = (
+				94C986F1F71F47D45FE564B7 /* BrownTown */,
+				B5478D29E94E8B34E6517047 /* BrownTownUITests */,
+				AD30D603D3945E3FB6A2FF93 /* Packages */,
+				C5E7673EECB78860E27A7462 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		94C986F1F71F47D45FE564B7 /* BrownTown */ = {
+			isa = PBXGroup;
+			children = (
+				2A136C51EE15DCE290F84441 /* Assets.xcassets */,
+				D4EE38ED229C7565B569C640 /* BrownTownApp.swift */,
+				B61999FAB63E97EACB7A2462 /* ContentView.swift */,
+				FE1DD98E973E7559449FDD0C /* DemoRoom.swift */,
+				3AA850FCD9299C6974F7A8A8 /* Info.plist */,
+				077939D412DB2893EA679BD7 /* NoiseEngine.swift */,
+				85FD234570F5DDB78C40A93E /* Player.swift */,
+				2887B4DB16E2B2F7E3E77F40 /* RoomLight.swift */,
+				6408B9BCF34E5BF7321D0C77 /* Shortcuts.swift */,
+				8416D59B4E25BC239653945B /* SoundWindow.swift */,
+				F60E54D9C92D42ACAEB3E94D /* TownScene.swift */,
+				2F03CDCC833FA5E0F98910C1 /* Fonts */,
+			);
+			path = BrownTown;
+			sourceTree = "<group>";
+		};
+		AD30D603D3945E3FB6A2FF93 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				B9E1393B9F705AA78A546C16 /* BrownTownCore */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		B5478D29E94E8B34E6517047 /* BrownTownUITests */ = {
+			isa = PBXGroup;
+			children = (
+				BE35E5965F64A4916F69DCA7 /* PlaybackUITests.swift */,
+			);
+			path = BrownTownUITests;
+			sourceTree = "<group>";
+		};
+		C5E7673EECB78860E27A7462 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				9AD1835B3904E6A7B24714B1 /* BrownTown.app */,
+				CED1A9076956145A75205EF8 /* BrownTownUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		07E8884F27EB79E109C96112 /* BrownTownUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 646E5C435A3B21805757185C /* Build configuration list for PBXNativeTarget "BrownTownUITests" */;
+			buildPhases = (
+				5F3781082236E60382213D90 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				54496E72C469A808A158F8E1 /* PBXTargetDependency */,
+			);
+			name = BrownTownUITests;
+			packageProductDependencies = (
+			);
+			productName = BrownTownUITests;
+			productReference = CED1A9076956145A75205EF8 /* BrownTownUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		D95496E2E21AE46474E08B95 /* BrownTown */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DE80065FC519B0DE8BC0C644 /* Build configuration list for PBXNativeTarget "BrownTown" */;
+			buildPhases = (
+				A5B25A0A5164872B600BB318 /* Sources */,
+				3614329CB6C6957A12FD67AA /* Resources */,
+				A437E49857B1574F97EAB476 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = BrownTown;
+			packageProductDependencies = (
+				9A8A19F81AA0CA42C99EE570 /* BrownTownCore */,
+			);
+			productName = BrownTown;
+			productReference = 9AD1835B3904E6A7B24714B1 /* BrownTown.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		02D6A4ECF262828022AE589D /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					07E8884F27EB79E109C96112 = {
+						TestTargetID = D95496E2E21AE46474E08B95;
+					};
+					D95496E2E21AE46474E08B95 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = A578D8EAB5BFAF82609282FE /* Build configuration list for PBXProject "BrownTown" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 5071A4246935CFCD769EAE51;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				30D391851195BB0A2024963A /* XCLocalSwiftPackageReference "BrownTownCore" */,
+			);
+			preferredProjectObjectVersion = 77;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D95496E2E21AE46474E08B95 /* BrownTown */,
+				07E8884F27EB79E109C96112 /* BrownTownUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		3614329CB6C6957A12FD67AA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				211A4E312C43329972C9ADAA /* Assets.xcassets in Resources */,
+				A3F605299EE3FA1DA4ADD00E /* Jost-Medium.ttf in Resources */,
+				6D8FF0F801876D6859B78D5A /* Jost-OFL.txt in Resources */,
+				52AE7CE8D0E61DFE37F2DCA9 /* Jost-Regular.ttf in Resources */,
+				EB6780232227D7D37665CC95 /* Shrikhand-OFL.txt in Resources */,
+				9ABB48CD0AE036791C7BB047 /* Shrikhand-Regular.ttf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5F3781082236E60382213D90 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9632E57535872F2618408F7C /* PlaybackUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A5B25A0A5164872B600BB318 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E284ED2A7AC53B0F67463CA0 /* BrownTownApp.swift in Sources */,
+				0408BF187EFCF6B97CCB3D56 /* ContentView.swift in Sources */,
+				80AB59610789D4807EFA693B /* DemoRoom.swift in Sources */,
+				CB70B775A9A47FA9B9114E43 /* NoiseEngine.swift in Sources */,
+				123F9E2BF4107DF942BB7164 /* Player.swift in Sources */,
+				33036B4916B49372A85D1C31 /* RoomLight.swift in Sources */,
+				F9AA612379684D6C7B25DB5F /* Shortcuts.swift in Sources */,
+				B77FA754174BBA8C0BC64A8E /* SoundWindow.swift in Sources */,
+				0AD75411B70B42D57B2B52F7 /* TownScene.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		54496E72C469A808A158F8E1 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D95496E2E21AE46474E08B95 /* BrownTown */;
+			targetProxy = A77679AAD981C0BFAB549376 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		56E39565BE7CD1F6B1CDE796 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.garethsprice.browntown.uitests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = BrownTown;
+			};
+			name = Release;
+		};
+		7AA88F9417E7D6DBFC4451CB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				INFOPLIST_FILE = BrownTown/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.4;
+				PRODUCT_BUNDLE_IDENTIFIER = com.garethsprice.browntown;
+				PRODUCT_NAME = BrownTown;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		83682531CA4A5CB4462C848B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.garethsprice.browntown.uitests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = BrownTown;
+			};
+			name = Debug;
+		};
+		84BA0A7440B6C07922707577 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		96D0B02C3FB4114B9B98690A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A4F2A78986EEE787C71509D4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				INFOPLIST_FILE = BrownTown/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.4;
+				PRODUCT_BUNDLE_IDENTIFIER = com.garethsprice.browntown;
+				PRODUCT_NAME = BrownTown;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		646E5C435A3B21805757185C /* Build configuration list for PBXNativeTarget "BrownTownUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				83682531CA4A5CB4462C848B /* Debug */,
+				56E39565BE7CD1F6B1CDE796 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A578D8EAB5BFAF82609282FE /* Build configuration list for PBXProject "BrownTown" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				96D0B02C3FB4114B9B98690A /* Debug */,
+				84BA0A7440B6C07922707577 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		DE80065FC519B0DE8BC0C644 /* Build configuration list for PBXNativeTarget "BrownTown" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A4F2A78986EEE787C71509D4 /* Debug */,
+				7AA88F9417E7D6DBFC4451CB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		30D391851195BB0A2024963A /* XCLocalSwiftPackageReference "BrownTownCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = BrownTownCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		9A8A19F81AA0CA42C99EE570 /* BrownTownCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BrownTownCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 02D6A4ECF262828022AE589D /* Project object */;
+}
