@@ -3,6 +3,7 @@ import XCTest
 final class PlaybackUITests: XCTestCase {
     func testPlayAndStop() {
         let app = XCUIApplication()
+        app.launchArguments = ["-RoomLight", "light"]
         app.launch()
         let button = app.buttons["playButton"]
         XCTAssertTrue(button.waitForExistence(timeout: 10))
@@ -69,9 +70,54 @@ final class PlaybackUITests: XCTestCase {
         let settled = expectation(for: NSPredicate(format: "label BEGINSWITH 'Listening'"), evaluatedWith: status)
         wait(for: [settled], timeout: 60)
         sleep(25) // The level is still easing down.
+        // By now the screen has dimmed. The first tap only wakes it.
+        attachScreenshot("Asleep")
+        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        sleep(1)
+        XCTAssertEqual(button.label, "Stop brown noise")
         button.tap()
         expect(button, toRead: "Play brown noise")
         sleep(2)
+    }
+
+    func testLooks() {
+        for (room, tone) in [("light", "0.25"), ("light", "0"), ("light", "1"), ("dark", "0.25")] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-RoomLight", room, "-tone", tone, "-matchesRoom", "NO"]
+            app.launch()
+            let button = app.buttons["playButton"]
+            XCTAssertTrue(button.waitForExistence(timeout: 10))
+            sleep(1)
+            attachScreenshot("Look \(room) \(tone) stopped")
+            button.tap()
+            sleep(7)
+            attachScreenshot("Look \(room) \(tone) playing")
+            button.tap()
+        }
+        let app = XCUIApplication()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        app.launch()
+        sleep(1)
+        attachScreenshot("Look large text")
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launchArguments = ["-RoomLight", "light", "-tone", "0.25", "-matchesRoom", "NO"]
+        app.launch()
+        sleep(2)
+        attachScreenshot("Look landscape")
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    func testToneSlider() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-RoomLight", "light"]
+        app.launch()
+        let slider = app.sliders["toneSlider"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 10))
+        slider.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        XCTAssertEqual(slider.value as? String, "100 percent bright")
+        slider.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+        XCTAssertEqual(slider.value as? String, "0 percent bright")
     }
 
     /// Tapping the middle of a SwiftUI toggle hits its label, so aim for the switch.

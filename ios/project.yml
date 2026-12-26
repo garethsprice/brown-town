@@ -18,8 +18,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.garethsprice.browntown
         PRODUCT_NAME: BrownTown
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "1.4"
+        CURRENT_PROJECT_VERSION: "2"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
@@ -35,7 +35,9 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes: [audio]
         NSMicrophoneUsageDescription: Brown Town listens to how loud the room is so it can cover sudden sounds. Nothing is recorded or sent anywhere.
-        UILaunchScreen: {}
+        UIAppFonts: [Shrikhand-Regular.ttf, Jost-Regular.ttf, Jost-Medium.ttf]
+        UILaunchScreen:
+          UIColorName: Launch
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

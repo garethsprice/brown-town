@@ -26,7 +26,7 @@ final class Player: ObservableObject {
     @Published private var room = NoiseEngine.RoomReading()
     @Published private var roomNotice: String?
 
-    private static let ready = "Ready when you are."
+    private static let ready = "Tap the sun to drift off."
     private static let toneKey = "tone"
     private static let noMicrophone =
         "Can't use the microphone right now, so the volume is staying steady."
@@ -37,7 +37,8 @@ final class Player: ObservableObject {
     private var volumeWatch: NSKeyValueObservation?
 
     private init() {
-        tone = UserDefaults.standard.object(forKey: Self.toneKey) as? Float ?? Tone.standard
+        UserDefaults.standard.register(defaults: [Self.toneKey: Tone.standard])
+        tone = UserDefaults.standard.float(forKey: Self.toneKey)
         matchesRoom = UserDefaults.standard.bool(forKey: Self.roomKey)
         noise.setTone(tone)
         noise.onRoomReading = { [weak self] reading in
@@ -91,11 +92,12 @@ final class Player: ObservableObject {
 
     // MARK: - Matching the room
 
-    /// 0 at the quietest, 1 at the loudest.
-    var roomLevel: Double {
-        let range = RoomFollower.loudest - RoomFollower.quietest
-        return Double(min(max((room.target - RoomFollower.quietest) / range, 0), 1))
+    /// How far the room has turned us up, 0 to 1.
+    var swell: Double {
+        isListening ? Double(min(max(1 - room.target / RoomFollower.startLevel, 0), 1)) : 0
     }
+
+    var sound: SoundWindow { noise.sound }
 
     var roomStatus: String {
         if let roomNotice { return roomNotice }

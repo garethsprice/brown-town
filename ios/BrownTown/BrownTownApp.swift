@@ -8,7 +8,6 @@ struct BrownTownApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(player)
-                .preferredColorScheme(.dark)
         }
     }
 }

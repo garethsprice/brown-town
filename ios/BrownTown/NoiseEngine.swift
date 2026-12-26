@@ -39,6 +39,9 @@ final class NoiseEngine {
     /// Called on a background thread, only when the reading changes.
     var onRoomReading: (@Sendable (RoomReading) -> Void)?
 
+    /// What's playing, for the screen to draw.
+    let sound = SoundWindow()
+
     private let controls = OSAllocatedUnfairLock(initialState: Controls())
     private let follower = OSAllocatedUnfairLock(initialState: RoomFollower())
     private var engine: AVAudioEngine?
@@ -105,7 +108,7 @@ final class NoiseEngine {
     private func connectNoise(to engine: AVAudioEngine, mode: NoiseMode) {
         // The mixer converts to whatever rate the current output uses.
         let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
-        let source = Self.makeSource(format: format, controls: controls, mode: mode)
+        let source = Self.makeSource(format: format, controls: controls, sound: sound, mode: mode)
         engine.attach(source)
         engine.connect(source, to: engine.mainMixerNode, format: format)
     }
@@ -113,6 +116,7 @@ final class NoiseEngine {
     private static func makeSource(
         format: AVAudioFormat,
         controls: OSAllocatedUnfairLock<Controls>,
+        sound: SoundWindow,
         mode: NoiseMode
     ) -> AVAudioSourceNode {
         let rate = format.sampleRate
@@ -155,6 +159,7 @@ final class NoiseEngine {
             for frame in 0 ..< Int(frameCount) {
                 var l = left.next()
                 var r = right.next()
+                sound.add(l, r)
                 if listening {
                     l = leftGaps.process(l)
                     r = rightGaps.process(r)
@@ -164,6 +169,7 @@ final class NoiseEngine {
                 leftOut[frame] = l * gain
                 rightOut[frame] = r * gain
             }
+            sound.publish()
             return noErr
         }
     }
