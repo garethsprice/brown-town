@@ -185,6 +185,8 @@ class TownScene {
         val width: Float, val height: Float,
         val textRight: Float, val textTop: Float, val textBottom: Float,
         val moon: Offset,
+        /** The nearest hill rises to sit behind the controls, however tall the text makes them. */
+        val controlsTop: Float,
     )
 
     private val path = Path()
@@ -202,7 +204,7 @@ class TownScene {
             }
             drawSky(palette, layout)
             drawMoon(palette, layout.moon)
-            drawTown(palette, w, h)
+            drawTown(palette, layout)
             if (dim > 0.01f) drawRect(Color(0xFF0C0502), size = Size(w, h), alpha = 0.62f * dim)
         }
     }
@@ -247,22 +249,24 @@ class TownScene {
         }
     }
 
-    private fun hill(i: Int, x: Float, h: Float): Float {
+    private fun hill(i: Int, x: Float, layout: Layout): Float {
+        val top = if (i == 3) min(HILLS[3] * layout.height, layout.controlsTop) else HILLS[i] * layout.height
         val ripple = sin(x * (0.011f + tone * 0.016f) + PHASE[i] * 2 - time * (0.5f + 0.12f * i))
-        return HILLS[i] * h - sin(x * WAVE[i] + PHASE[i]) * SWELL[i] - ripple * (3 + night * 7 + loudness * 5)
+        return top - sin(x * WAVE[i] + PHASE[i]) * SWELL[i] - ripple * (3 + night * 7 + loudness * 5)
     }
 
-    private fun DrawScope.drawTown(palette: Palette, w: Float, h: Float) {
+    private fun DrawScope.drawTown(palette: Palette, layout: Layout) {
+        val w = layout.width
         var windows = 0
         for (i in 0..3) {
-            land(w, h, palette.hills[i]) { x -> hill(i, x, h) }
+            land(w, layout.height, palette.hills[i]) { x -> hill(i, x, layout) }
             // Wide screens get more town, not a stretched one.
             var left = 0f
             while (left < w) {
                 for (home in TOWN) {
                     if (home.hill != i) continue
                     val x = left + home.x
-                    translate(x, hill(i, x, h) + 5) {
+                    translate(x, hill(i, x, layout) + 5) {
                         scale(home.size, home.size, Offset.Zero) {
                             drawHome(home.kind, palette, i) { windows++ }
                         }

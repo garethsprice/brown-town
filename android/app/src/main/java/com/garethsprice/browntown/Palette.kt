@@ -59,9 +59,9 @@ class Palette(
         // Deepest, middle and brightest. The last list is wall, roof, tree, window, moon, accent, ink.
         private val day = listOf(
             palette(
-                colors(0xC46A2C, 0xAF5524, 0x97431F, 0x7E341B),
+                colors(0xD07A36, 0xC56C2D, 0xAE5525, 0x92411E),
                 colors(0x6B2817, 0x561F13, 0x421810, 0x2C100B),
-                colors(0xCDA684, 0x230C08, 0x4F4A24, 0xE08A35, 0xF0D2A6, 0xC8562A, 0x260D07),
+                colors(0xCDA684, 0x230C08, 0x4F4A24, 0xE08A35, 0xF0D2A6, 0xC8562A, 0x1E0A05),
             ),
             palette(
                 colors(0xEBAB3E, 0xE69230, 0xDE7A22, 0xCB6020),
