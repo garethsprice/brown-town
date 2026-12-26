@@ -231,6 +231,16 @@ class SoundTest {
         }
     }
 
+    @Test fun roomLightDoesNotFlickerAtTheEdge() {
+        val darkness = Darkness()
+        assertTrue("dark until told otherwise", darkness.isDark)
+        assertTrue(darkness.update(15f))
+        assertTrue(!darkness.update(200f))
+        assertTrue(!darkness.update(15f))
+        assertTrue(darkness.update(3f))
+        assertTrue(darkness.update(15f))
+    }
+
     @Test fun muteWhileLearningStartsAgain() {
         val levels = simulate(40, 0f) { if (it >= 2 && it < 8) 0f else 0.003f }
         assertEquals(RoomFollower.START_LEVEL, levels.max(), 1.5f)

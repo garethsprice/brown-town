@@ -132,10 +132,12 @@ private fun Screen(onDaylight: (Boolean) -> Unit) {
         }
     }
 
+    val isRoomDark = rememberIsRoomDark()
     val scene = remember { TownScene() }
     val input by rememberUpdatedState(
         TownScene.Input(
-            isNight = isActive, isPlaying = state.isPlaying, isAsleep = isAsleep, tone = state.tone,
+            isNight = isActive, isPlaying = state.isPlaying, isAsleep = isAsleep,
+            isRoomDark = isRoomDark, tone = state.tone,
             loudness = if (state.isListening) (1 - state.target / RoomFollower.START_LEVEL).coerceIn(0f, 1f) else 0f,
             isStill = !ValueAnimator.areAnimatorsEnabled(),
         ),
@@ -143,6 +145,7 @@ private fun Screen(onDaylight: (Boolean) -> Unit) {
     var frame by remember { mutableIntStateOf(0) }
     var night by remember { mutableFloatStateOf(if (isActive) 1f else 0f) }
     var tone by remember { mutableFloatStateOf(state.tone) }
+    var dusk by remember { mutableFloatStateOf(1f) }
     LaunchedEffect(Unit) {
         var last = 0L
         while (true) withFrameNanos { now ->
@@ -152,10 +155,11 @@ private fun Screen(onDaylight: (Boolean) -> Unit) {
             last = now
             night = scene.night
             tone = scene.tone
+            dusk = scene.dusk
             frame++
         }
     }
-    val isDay = night < 0.5f
+    val isDay = night < 0.5f && dusk < 0.5f
     LaunchedEffect(isDay) { onDaylight(isDay) }
 
     BoxWithConstraints(
@@ -192,7 +196,7 @@ private fun Screen(onDaylight: (Boolean) -> Unit) {
             textRight = if (isWide) 560f else 350f, textTop = textTop - 8,
             textBottom = textTop + if (isWide) 140 else 240, moon = moon,
         )
-        val palette = Palette.of(tone, night)
+        val palette = Palette.of(tone, night, dusk)
         val density = LocalDensity.current.density
 
         Canvas(Modifier.fillMaxSize()) {
@@ -200,7 +204,7 @@ private fun Screen(onDaylight: (Boolean) -> Unit) {
             scene.draw(this, unit * density, layout)
         }
 
-        val veil by animateFloatAsState(if (isAsleep) 0.28f else 1f, tween(2_000), label = "veil")
+        val veil by animateFloatAsState(if (isAsleep) 0.28f else if (isRoomDark) 0.8f else 1f, tween(2_000), label = "veil")
         val side = u(28)
         Column(
             Modifier.padding(start = side, end = side, top = top).graphicsLayer { alpha = veil },

@@ -33,6 +33,10 @@ class TownScene {
         private set
     var tone = Tone.STANDARD
         private set
+
+    /** 0 in a light room, 1 in a dark one. */
+    var dusk = 1f
+        private set
     private var loudness = 0f
     private var dim = 0f
     private var static = 0f
@@ -44,6 +48,7 @@ class TownScene {
         val isNight: Boolean,
         val isPlaying: Boolean,
         val isAsleep: Boolean,
+        val isRoomDark: Boolean,
         val tone: Float,
         /** How far Match the room has turned us up, 0 to 1. */
         val loudness: Float,
@@ -56,6 +61,7 @@ class TownScene {
             night = if (input.isNight) 1f else 0f
             static = if (input.isPlaying) 1f else 0f
             tone = input.tone
+            dusk = if (input.isRoomDark) 1f else 0f
             if (input.isPlaying) playedFor = 60f
             isNew = false
         }
@@ -66,6 +72,7 @@ class TownScene {
         night = ease(night, if (input.isNight) 1f else 0f, 1.5f)
         dim = ease(dim, if (input.isAsleep) 1f else 0f, 0.9f)
         tone = ease(tone, input.tone, 6f)
+        dusk = ease(dusk, if (input.isRoomDark) 1f else 0f, 1.5f)
         loudness = ease(loudness, input.loudness, if (input.loudness > loudness) 3f else 0.7f)
         static = ease(static, if (input.isPlaying && playedFor > 1.5f) 1f else 0f, 0.7f)
         listen(seconds, input)
@@ -184,7 +191,7 @@ class TownScene {
 
     fun draw(scope: DrawScope, unit: Float, layout: Layout) = with(scope) {
         if (layout.width != skyWidth || layout.height != skyHeight) scatter(layout.width, layout.height)
-        val palette = Palette.of(tone, night)
+        val palette = Palette.of(tone, night, dusk)
         scale(unit, unit, Offset.Zero) {
             val w = layout.width
             val h = layout.height
@@ -234,8 +241,9 @@ class TownScene {
             path.lineTo(at.x + 14, at.y)
             path.lineTo(at.x - 8, at.y + 13)
             path.close()
-            drawPath(path, palette.hills[0], fade)
-            drawPath(path, palette.hills[0], fade, Stroke(5f, join = StrokeJoin.Round))
+            val color = lerp(palette.hills[0], palette.roof, dusk)
+            drawPath(path, color, fade)
+            drawPath(path, color, fade, Stroke(5f, join = StrokeJoin.Round))
         }
     }
 

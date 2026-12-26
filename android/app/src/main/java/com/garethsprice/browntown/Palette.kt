@@ -26,8 +26,24 @@ class Palette(
     )
 
     companion object {
-        /** [tone] runs from deep chocolate to honey, [night] from sunset to dark. */
-        fun of(tone: Float, night: Float): Palette = at(tone, day).mix(at(tone, dark), night)
+        /**
+         * [tone] runs from deep chocolate to honey, and [night] from sunset to dark.
+         * [dusk] dims the sunset for a dark room.
+         */
+        fun of(tone: Float, night: Float, dusk: Float): Palette {
+            val sunset = at(tone, day)
+            val dark = at(tone, dark)
+            return sunset.mix(dusk(sunset, dark), dusk).mix(dark, night)
+        }
+
+        private fun dusk(sunset: Palette, dark: Palette): Palette {
+            val base = sunset.mix(dark, 0.8f)
+            return Palette(
+                base.sky, base.hills, base.wall, dark.roof, base.tree, dark.window,
+                moon = lerp(sunset.accent, dark.hills[0], 0.35f), // A low ember of a sun.
+                accent = lerp(dark.accent, dark.hills[0], 0.2f), ink = lerp(dark.ink, dark.sky[0], 0.08f),
+            )
+        }
 
         private fun at(tone: Float, stops: List<Palette>): Palette =
             if (tone < MIDDLE) stops[0].mix(stops[1], tone / MIDDLE)
