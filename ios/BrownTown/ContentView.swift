@@ -100,8 +100,8 @@ struct ContentView: View {
                         .font(.custom("Shrikhand-Regular", fixedSize: frame.title))
                         .kerning(-0.018 * frame.title)
                         .fixedSize()
-                        // Placed by its baseline: the font has a lot of space above and below.
-                        .alignmentGuide(.top) { $0[.firstTextBaseline] - frame.baseline(i) }
+                        // Placed by its baseline, which is 1.026 below the top of the font's box.
+                        .offset(y: frame.baseline(i) - 1.026 * frame.title)
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -113,7 +113,8 @@ struct ContentView: View {
                 .lineSpacing(-1)
                 .frame(width: frame.u(frame.isWide ? 480 : 290), alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
-                .alignmentGuide(.top) { _ in -frame.baseline(lines.count - 1) - frame.u(18) }
+                .contentTransition(.identity)
+                .offset(y: frame.baseline(lines.count - 1) + frame.u(18))
                 .accessibilityIdentifier("phrase")
         }
         .foregroundStyle(palette.ink.color)
@@ -271,6 +272,7 @@ private struct RoomSwitch: View {
             Text(player.roomStatus)
                 .font(frame.font(15))
                 .opacity(0.85)
+                .contentTransition(.identity)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(minHeight: 44 * frame.textUnit * min(frame.textSize, 1.35), alignment: .topLeading)
                 .accessibilityIdentifier("roomStatus")

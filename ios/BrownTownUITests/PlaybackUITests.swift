@@ -47,6 +47,8 @@ final class PlaybackUITests: XCTestCase {
         attachScreenshot("Matching the room")
         expect(button, toRead: "Stop brown noise")
 
+        sleep(12) // Long enough to be sure the screen has dimmed.
+        wake(button)
         flip(toggle)
         expect(toggle, toBe: "0")
         button.tap()
@@ -72,8 +74,7 @@ final class PlaybackUITests: XCTestCase {
         sleep(25) // The level is still easing down.
         // By now the screen has dimmed. The first tap only wakes it.
         attachScreenshot("Asleep")
-        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        sleep(1)
+        wake(button)
         XCTAssertEqual(button.label, "Stop brown noise")
         button.tap()
         expect(button, toRead: "Play brown noise")
@@ -118,6 +119,13 @@ final class PlaybackUITests: XCTestCase {
         XCTAssertEqual(slider.value as? String, "100 percent bright")
         slider.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
         XCTAssertEqual(slider.value as? String, "0 percent bright")
+    }
+
+    /// Touches the dimmed screen, which must do nothing but brighten it.
+    private func wake(_ button: XCUIElement) {
+        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        sleep(1)
+        XCTAssertEqual(button.label, "Stop brown noise")
     }
 
     /// Tapping the middle of a SwiftUI toggle hits its label, so aim for the switch.
