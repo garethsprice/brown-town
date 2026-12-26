@@ -1,6 +1,7 @@
 package com.garethsprice.browntown
 
 import android.Manifest
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.animation.ValueAnimator
 import android.content.pm.PackageManager
 import android.graphics.Color.TRANSPARENT
@@ -56,10 +57,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -113,17 +118,40 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Password managers use accessibility services too, but only TalkBack, Switch Access and the like take over keys. */
+private fun AccessibilityManager.isOperatingTheScreen() = isTouchExplorationEnabled ||
+    getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).any {
+        it.capabilities and AccessibilityServiceInfo.CAPABILITY_CAN_REQUEST_FILTER_KEY_EVENTS != 0
+    }
+
+/** Shows where a keyboard is. Touch never brings it up. */
+@Composable
+private fun Modifier.focusRing(color: Color, corner: Dp, outset: Dp): Modifier {
+    var isFocused by remember { mutableStateOf(false) }
+    return onFocusChanged { isFocused = it.hasFocus }.drawBehind {
+        if (!isFocused) return@drawBehind
+        val out = outset.toPx()
+        drawRoundRect(
+            color, Offset(-out, -out), Size(size.width + 2 * out, size.height + 2 * out),
+            CornerRadius(corner.toPx()), Stroke(3.dp.toPx()),
+        )
+    }
+}
+
 /** Sizes in the scene's own units, so the type and the picture always fit each other. */
 private class Units(val dp: Float, private val textScale: Float, private val density: Density) {
     operator fun invoke(units: Number): Dp = (units.toFloat() * dp).dp
 
     fun title(units: Number): TextUnit = with(density) { this@Units(units).toSp() }
 
+    /** Small windows shrink the picture, but not the words past reading. */
+    private val textUnit = maxOf(dp, 0.85f) / dp
+
     /** Follows the phone's text size, up to what fits. */
-    fun text(units: Number) = title(units.toFloat() * textScale)
+    fun text(units: Number) = title(units.toFloat() * textUnit * textScale)
 
     /** The phrase has the moon below it, so it can't grow as much. */
-    fun phrase(units: Number) = title(units.toFloat() * min(textScale, 1.35f))
+    fun phrase(units: Number) = title(units.toFloat() * textUnit * min(textScale, 1.35f))
 }
 
 @Composable
@@ -141,8 +169,8 @@ private fun Screen(onDaylight: (Boolean) -> Unit) {
     val accessibility = remember { context.getSystemService(AccessibilityManager::class.java) }
     LaunchedEffect(isActive, state.matchesRoom, touches) {
         isAsleep = false
-        // TalkBack doesn't send touches, so it would have no way to brighten the screen again.
-        if (isActive && !accessibility.isTouchExplorationEnabled) {
+        // TalkBack and Switch Access don't send touches, so they couldn't brighten it again.
+        if (isActive && !accessibility.isOperatingTheScreen()) {
             delay(SLEEPY_AFTER_MS)
             isAsleep = true
         }
@@ -181,6 +209,10 @@ private fun Screen(onDaylight: (Boolean) -> Unit) {
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
+            .onPreviewKeyEvent {
+                touches++
+                false
+            }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     // Any touch wakes the screen. The one that wakes it does nothing else.
@@ -199,7 +231,7 @@ private fun Screen(onDaylight: (Boolean) -> Unit) {
         val isWide = maxWidth > maxHeight
         val fontScale = LocalDensity.current.fontScale
         val unit = if (isWide) min(maxHeight.value / 440, maxWidth.value / 760) else min(maxWidth.value / 390, maxHeight.value / 760)
-        val u = Units(unit, fontScale.coerceIn(0.85f, if (isWide) 1.5f else 2f), LocalDensity.current)
+        val u = Units(unit, fontScale.coerceIn(0.85f, 2f), LocalDensity.current)
         val width = maxWidth.value / unit
         val height = maxHeight.value / unit
         val insets = WindowInsets.safeDrawing.asPaddingValues()
@@ -256,6 +288,7 @@ private fun Screen(onDaylight: (Boolean) -> Unit) {
             Modifier
                 .offset(u(moon.x - 56), u(moon.y - 56))
                 .size(u(112))
+                .focusRing(palette.ink, corner = u(56), outset = 0.dp)
                 .clip(CircleShape)
                 .clickable(role = Role.Button) { Player.toggle(context) }
                 .semantics { contentDescription = if (isActive) "Stop brown noise" else "Play brown noise" },
@@ -305,6 +338,7 @@ private fun ToneSlider(
         Slider(
             tone, onChange,
             Modifier.fillMaxWidth().height(maxOf(u(44), 48.dp))
+                .focusRing(Cream, corner = 12.dp, outset = 6.dp)
                 .semantics { contentDescription = "Tone, from deeper to brighter" },
             thumb = { Box(Modifier.size(u(26)).background(palette.accent, CircleShape)) },
             track = {
@@ -340,7 +374,7 @@ private fun RoomSwitch(u: Units, state: PlayerState, palette: Palette, modifier:
         if (on && !allowed) askForMicrophone.launch(Manifest.permission.RECORD_AUDIO) else Player.setMatchesRoom(context, on)
     }
 
-    Column(modifier.toggleable(state.matchesRoom, role = Role.Switch, onValueChange = ::set)) {
+    Column(modifier.focusRing(Cream, corner = 12.dp, outset = 6.dp).toggleable(state.matchesRoom, role = Role.Switch, onValueChange = ::set)) {
         Row(Modifier.fillMaxWidth().heightIn(min = maxOf(u(40), 44.dp)), verticalAlignment = Alignment.CenterVertically) {
             Label(u, "Match the room", Modifier.weight(1f), weight = 500)
             Label(u, if (state.matchesRoom) "On" else "Off", Modifier.clearAndSetSemantics { }, weight = 500)
