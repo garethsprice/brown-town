@@ -109,7 +109,7 @@ struct ContentView: View {
             .accessibilityAddTraits(.isHeader)
 
             Text(player.errorMessage ?? player.phrase)
-                .font(.custom("Jost-Regular", fixedSize: frame.u(18) * min(frame.textSize, 1.35)))
+                .font(.custom("Jost-Regular", fixedSize: 18 * frame.textUnit * min(frame.textSize, 1.35)))
                 .lineSpacing(-1)
                 .frame(width: frame.u(frame.isWide ? 480 : 290), alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -173,7 +173,7 @@ private struct Frame {
         left = max(insets.leading + 8 * unit, 28 * unit)
         right = max(insets.trailing + 8 * unit, 28 * unit)
         bottom = max(insets.bottom, 8) + (isWide ? 2 : 14) * unit
-        self.textSize = min(max(textSize, 0.85), isWide ? 1.5 : 2)
+        self.textSize = min(max(textSize, 0.85), 2)
         titleTop = max(insets.top / unit + 26, isWide ? 56 : 90)
 
         let units = CGSize(width: full.width / unit, height: full.height / unit)
@@ -189,6 +189,9 @@ private struct Frame {
 
     func u(_ units: CGFloat) -> CGFloat { units * unit }
 
+    /// Small windows shrink the picture, but not the words past reading.
+    var textUnit: CGFloat { max(unit, 0.85) }
+
     var title: CGFloat { u(isWide ? 68 : 84) }
 
     func baseline(_ line: Int) -> CGFloat {
@@ -196,7 +199,7 @@ private struct Frame {
     }
 
     func font(_ units: CGFloat, medium: Bool = false) -> Font {
-        .custom(medium ? "Jost-Medium" : "Jost-Regular", fixedSize: u(units) * textSize)
+        .custom(medium ? "Jost-Medium" : "Jost-Regular", fixedSize: units * textUnit * textSize)
     }
 }
 
@@ -269,7 +272,7 @@ private struct RoomSwitch: View {
                 .font(frame.font(15))
                 .opacity(0.85)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(minHeight: frame.u(44) * min(frame.textSize, 1.35), alignment: .topLeading)
+                .frame(minHeight: 44 * frame.textUnit * min(frame.textSize, 1.35), alignment: .topLeading)
                 .accessibilityIdentifier("roomStatus")
         }
     }
