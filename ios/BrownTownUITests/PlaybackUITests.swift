@@ -13,6 +13,9 @@ final class PlaybackUITests: XCTestCase {
         button.tap()
         expect(button, toRead: "Stop brown noise")
         attachScreenshot("Playing")
+        // Faded words have to be hidden from VoiceOver too.
+        XCTAssertTrue(app.staticTexts["phrase"].exists)
+        XCTAssertFalse(app.staticTexts["hint"].exists)
 
         // Playback has to survive leaving the app.
         XCUIDevice.shared.press(.home)
@@ -66,9 +69,9 @@ final class PlaybackUITests: XCTestCase {
         button.tap()
 
         let status = app.staticTexts["roomStatus"]
-        wait(for: status, toMatch: "label CONTAINS 'dB louder.'", in: app, seconds: 25)
+        wait(for: status, toMatch: "SELF CONTAINS 'dB louder.'", in: app, seconds: 25)
         attachScreenshot("Room got louder")
-        wait(for: status, toMatch: "label BEGINSWITH 'Listening'", in: app, seconds: 60)
+        wait(for: status, toMatch: "SELF BEGINSWITH 'Listening'", in: app, seconds: 60)
         sleep(25) // The level is still easing down.
         // By now the screen has dimmed. The first tap only wakes it.
         attachScreenshot("Asleep")
@@ -138,10 +141,11 @@ final class PlaybackUITests: XCTestCase {
         let predicate = NSPredicate(format: format)
         let end = Date().addingTimeInterval(seconds)
         while Date() < end {
-            if !status.exists {
+            // One look, since the words can go away between two.
+            if let label = try? status.snapshot().label {
+                if predicate.evaluate(with: label) { return }
+            } else {
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.1)).tap()
-            } else if predicate.evaluate(with: status) {
-                return
             }
             usleep(500_000)
         }
