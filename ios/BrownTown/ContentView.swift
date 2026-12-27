@@ -34,15 +34,19 @@ struct ContentView: View {
             let frame = Frame(size: proxy.size, insets: proxy.safeAreaInsets, textSize: textSize)
             ZStack(alignment: .topLeading) {
                 picture(frame)
-                words(frame)
-                    // If a call or a fault stops the noise, say so even on a sleeping screen.
-                    .opacity(max(veil, player.isWaiting ? 0.6 : 0))
-                    // Fading out isn't enough to hide words from VoiceOver and Voice Control.
-                    .accessibilityHidden(isAsleep && !player.isWaiting)
+                // Faded things are removed, so assistive apps can't find what nobody can see.
+                // If a call or a fault stops the noise, say so even on a sleeping screen.
+                if !isAsleep || player.isWaiting {
+                    words(frame)
+                        .opacity(isAsleep ? 0.6 : veil)
+                        .transition(.opacity)
+                }
                 playButton(frame)
-                controls(frame)
-                    .opacity(veil)
-                    .accessibilityHidden(isAsleep)
+                if !isAsleep {
+                    controls(frame)
+                        .opacity(veil)
+                        .transition(.opacity)
+                }
                 if isAsleep {
                     // The first touch only wakes the screen.
                     Color.clear
@@ -114,7 +118,7 @@ struct ContentView: View {
         var isOpen: Bool
     }
 
-    private var veil: Double { isAsleep ? 0 : light.isDark ? 0.9 : 1 }
+    private var veil: Double { light.isDark ? 0.9 : 1 }
 
     private func picture(_ frame: Frame) -> some View {
         let input = TownScene.Input(
@@ -154,15 +158,15 @@ struct ContentView: View {
             .foregroundStyle((isQuiet ? palette.quietInk : palette.ink).color)
 
             let isPhraseShown = !player.isPlaying || !isPhraseDone || isVoiceOverOn
-            line(player.errorMessage ?? player.phrase, frame)
-                .opacity(isPhraseShown ? 1 : 0)
-                .accessibilityHidden(!isPhraseShown)
-                .accessibilityIdentifier("phrase")
-            let isHintShown = !isPhraseShown && isHinting
-            line("Tap the moon to stop.", frame)
-                .opacity(isHintShown ? 1 : 0)
-                .accessibilityHidden(!isHintShown)
-                .accessibilityIdentifier("hint")
+            if isPhraseShown {
+                line(player.errorMessage ?? player.phrase, frame)
+                    .accessibilityIdentifier("phrase")
+                    .transition(.opacity)
+            } else if isHinting {
+                line("Tap the moon to stop.", frame)
+                    .accessibilityIdentifier("hint")
+                    .transition(.opacity)
+            }
         }
         .foregroundStyle(palette.ink.color)
         .padding(.leading, frame.left)
