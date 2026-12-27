@@ -38,7 +38,7 @@ final class PlaybackUITests: XCTestCase {
         flip(toggle)
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
         // The first time, the system asks for the microphone.
-        for _ in 0 ..< 60 where toggle.value as? String != "1" {
+        for _ in 0 ..< 60 where !toggle.exists || toggle.value as? String != "1" {
             if allow.exists { allow.tap() }
             sleep(1)
         }
@@ -66,15 +66,18 @@ final class PlaybackUITests: XCTestCase {
         button.tap()
 
         let status = app.staticTexts["roomStatus"]
-        let louder = expectation(for: NSPredicate(format: "label CONTAINS 'louder.'"), evaluatedWith: status)
-        wait(for: [louder], timeout: 25)
+        wait(for: status, toMatch: "label CONTAINS 'dB louder.'", in: app, seconds: 25)
         attachScreenshot("Room got louder")
-        let settled = expectation(for: NSPredicate(format: "label BEGINSWITH 'Listening'"), evaluatedWith: status)
-        wait(for: [settled], timeout: 60)
+        wait(for: status, toMatch: "label BEGINSWITH 'Listening'", in: app, seconds: 60)
         sleep(25) // The level is still easing down.
         // By now the screen has dimmed. The first tap only wakes it.
         attachScreenshot("Asleep")
+        XCTAssertFalse(status.exists, "only the picture is left")
         wake(button)
+        XCTAssertTrue(app.staticTexts["hint"].exists)
+        XCTAssertTrue(status.exists)
+        sleep(1)
+        attachScreenshot("Woken")
         XCTAssertEqual(button.label, "Stop brown noise")
         button.tap()
         expect(button, toRead: "Play brown noise")
@@ -126,6 +129,23 @@ final class PlaybackUITests: XCTestCase {
         button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         sleep(1)
         XCTAssertEqual(button.label, "Stop brown noise")
+    }
+
+    /// The words go away when the screen dims, so touch the sky to get them back.
+    private func wait(
+        for status: XCUIElement, toMatch format: String, in app: XCUIApplication, seconds: TimeInterval
+    ) {
+        let predicate = NSPredicate(format: format)
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            if !status.exists {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.1)).tap()
+            } else if predicate.evaluate(with: status) {
+                return
+            }
+            usleep(500_000)
+        }
+        XCTFail("Never matched \(format)")
     }
 
     /// Tapping the middle of a SwiftUI toggle hits its label, so aim for the switch.

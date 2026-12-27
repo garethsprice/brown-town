@@ -23,6 +23,8 @@ final class Player: ObservableObject {
     /// The setting. `isListening` says whether the microphone is really in use.
     @Published private(set) var matchesRoom: Bool
     @Published private(set) var isListening = false
+    /// Whether Match the room has ever been on. After that it needs no explaining.
+    @Published private(set) var knowsRoom: Bool
     @Published private var room = NoiseEngine.RoomReading()
     @Published private var roomNotice: String?
 
@@ -30,7 +32,9 @@ final class Player: ObservableObject {
     private static let toneKey = "tone"
     private static let noMicrophone =
         "Can't use the microphone right now, so the volume is staying steady."
+    static let roomExplained = "Uses the microphone to play louder when the room gets louder. Nothing is recorded."
     private static let roomKey = "matchesRoom"
+    private static let knowsRoomKey = "knowsRoom"
     private let noise = NoiseEngine()
     private var resumeAfterInterruption = false
     private var transition: Task<Void, Never>?
@@ -40,6 +44,7 @@ final class Player: ObservableObject {
         UserDefaults.standard.register(defaults: [Self.toneKey: Tone.standard])
         tone = UserDefaults.standard.float(forKey: Self.toneKey)
         matchesRoom = UserDefaults.standard.bool(forKey: Self.roomKey)
+        knowsRoom = UserDefaults.standard.bool(forKey: Self.knowsRoomKey) || UserDefaults.standard.bool(forKey: Self.roomKey)
         noise.setTone(tone)
         noise.onRoomReading = { [weak self] reading in
             Task { @MainActor in
@@ -99,15 +104,16 @@ final class Player: ObservableObject {
 
     var sound: SoundWindow { noise.sound }
 
+    /// One short line, or nothing.
     var roomStatus: String {
         if let roomNotice { return roomNotice }
-        guard matchesRoom else { return "Uses the microphone to play louder when the room gets louder." }
-        guard isListening else { return "Starts listening when you press play. Nothing is recorded." }
+        guard matchesRoom else { return knowsRoom ? "" : Self.roomExplained }
+        guard isListening else { return "Starts listening when you press play." }
         if room.isLearning { return "Learning how your room sounds…" }
         let change = Int((room.target - RoomFollower.startLevel).rounded())
-        if change > 0 { return "The room got louder. Playing \(change) dB louder." }
-        if change < 0 { return "The room is quieter. Playing \(-change) dB softer." }
-        return "Listening. Set your volume so it sounds right now."
+        if change > 0 { return "Room got louder. Playing \(change) dB louder." }
+        if change < 0 { return "Room got quieter. Playing \(-change) dB softer." }
+        return "Listening. Set your volume now."
     }
 
     func setMatchesRoom(_ on: Bool) {
@@ -123,6 +129,10 @@ final class Player: ObservableObject {
 
     private func applyMatchesRoom(_ on: Bool, notice: String?) {
         roomNotice = notice
+        if on {
+            knowsRoom = true
+            UserDefaults.standard.set(true, forKey: Self.knowsRoomKey)
+        }
         guard on != matchesRoom else { return }
         matchesRoom = on
         UserDefaults.standard.set(on, forKey: Self.roomKey)

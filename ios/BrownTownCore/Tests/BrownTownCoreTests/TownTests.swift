@@ -34,6 +34,14 @@ final class TownTests: XCTestCase {
         }
     }
 
+    func testMoonOutshinesTheQuietTitle() {
+        for tone in stride(from: 0.0, through: 1, by: 0.05) {
+            let p = Palette.of(tone: tone, night: 1, dusk: 0)
+            XCTAssertGreaterThan(contrast(p.quietInk, p.sky[0]), 2, "still readable at tone \(tone)")
+            XCTAssertGreaterThan(contrast(p.moon, p.quietInk), 2, "moon at tone \(tone)")
+        }
+    }
+
     func testDarkRoomIsMuchDimmer() {
         for tone in [0.0, 0.4, 1] {
             let light = Palette.of(tone: tone, night: 0, dusk: 0)

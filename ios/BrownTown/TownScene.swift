@@ -66,7 +66,8 @@ final class TownScene {
         ease(&loudness, input.loudness, input.loudness > loudness ? 3 : 0.7)
         ease(&isStatic, input.isPlaying && playedFor > 1.5 ? 1 : 0, 0.7)
         if isStatic > 0.01 {
-            sky.step(seconds: seconds, tone: input.tone, isStill: input.isStill, listen: sound.read)
+            // Slower when asleep, so what's left of the sky barely moves.
+            sky.step(seconds: seconds * (1 - 0.5 * dim), tone: input.tone, isStill: input.isStill, listen: sound.read)
         }
     }
 
@@ -78,10 +79,12 @@ final class TownScene {
         let whole = Path(CGRect(origin: .zero, size: size))
 
         context.fill(whole, with: .color(palette.sky[0].color))
-        for i in 1 ... 3 {
-            let top = Self.skyLines[i] * size.height
-            let land = land(size) { x in top + sin(x * 0.012 + Double(i) * 2 + self.time * 0.12) * 7 }
-            context.fill(land, with: .color(palette.sky[i].color))
+        // The words sit wholly in the top band.
+        let line = max(0.4 * size.height, layout.text.maxY + 8)
+        let bands = [(line, 2.0, palette.sky[1].mix(palette.sky[2], 0.5)), (line + 0.085 * size.height, 4, palette.sky[3])]
+        for (top, phase, color) in bands {
+            let land = land(size) { x in top + sin(x * 0.012 + phase + self.time * 0.12) * 7 }
+            context.fill(land, with: .color(color.color))
         }
         drawSky(context, palette, layout)
         drawMoon(context, palette, layout.moon)
@@ -106,7 +109,6 @@ final class TownScene {
 
     private static let brightnesses = 10
     private static let sizes = 3
-    private static let skyLines = [0, 0.30, 0.40, 0.49]
 
     private func drawSky(_ context: GraphicsContext, _ palette: Palette, _ layout: Layout) {
         sky.fit(width: layout.size.width, height: layout.size.height)
@@ -115,14 +117,16 @@ final class TownScene {
         // Thousands of dots a frame, so draw them in batches of the same brightness and size.
         var batches = [Path](repeating: Path(), count: Self.brightnesses * Self.sizes)
         for grain in sky.grains {
+            // The dark side of the moon is solid.
+            if hypot(grain.x - layout.moon.x, grain.y - layout.moon.y) < Self.moonRadius + 2 { continue }
             let isOverText = layout.text.contains(CGPoint(x: grain.x, y: grain.y))
             let star = grain.isStar && !isOverText ? 0.55 + 0.3 * sin(time * 0.8 + grain.phase) : 0
-            let noise = grain.level * grain.level * 1.7 * (1 + 0.3 * loudness) * (isOverText ? 0.22 : 1)
-            let alpha = dark * (star * (1 - isStatic) + max(noise, star * 0.8) * isStatic)
+            let noise = grain.level * grain.level * 1.7 * (1 + 0.6 * loudness) * (isOverText ? 0.22 : 1)
+            let alpha = dark * (1 - 0.45 * dim) * (star * (1 - isStatic) + max(noise, star * 0.8) * isStatic)
             if alpha < 0.03 { continue }
             let brightness = min(Self.brightnesses - 1, Int(alpha * Double(Self.brightnesses)))
             let size = min(Self.sizes - 1, Int((grain.size - 0.6) / 1.3 * Double(Self.sizes)))
-            let radius = (0.75 + Double(size) * 0.36) * (1 + 0.35 * loudness)
+            let radius = 0.75 + Double(size) * 0.36
             batches[brightness * Self.sizes + size].addEllipse(
                 in: CGRect(x: grain.x - radius, y: grain.y - radius, width: 2 * radius, height: 2 * radius)
             )
@@ -135,15 +139,13 @@ final class TownScene {
 
     /// The sun you tap becomes the moon.
     private func drawMoon(_ context: GraphicsContext, _ palette: Palette, _ at: CGPoint) {
-        context.fill(circle(at, Self.moonRadius), with: .color(palette.moon.color))
+        var moon = circle(at, Self.moonRadius)
         if night > 0.01 {
-            var inside = context
-            inside.clip(to: circle(at, Self.moonRadius + 1))
-            // The shadow slides in from the left.
+            // A bite slides in from the left, and the sky shows through it.
             let shadow = CGPoint(x: at.x - 20 - (1 - night) * 80, y: at.y - 10)
-            let color = palette.moon.mix(palette.sky[1], min(1, night * 1.6)).color
-            inside.fill(circle(shadow, Self.moonRadius - 3), with: .color(color))
+            moon = moon.subtracting(circle(shadow, Self.moonRadius - 3))
         }
+        context.fill(moon, with: .color(palette.moon.color))
         let fade = 1 - night * 2
         guard fade > 0 else { return }
         let triangle = polygon([(-8, -13), (14, 0), (-8, 13)]).offsetBy(dx: at.x, dy: at.y)
@@ -163,6 +165,7 @@ final class TownScene {
     private static let swell = [26.0, 22, 16, 12]
     private static let wave = [0.011, 0.013, 0.012, 0.012]
     private static let phase = [0.4, 2.6, 4.6, 1.2]
+    private static let distance = [465.0, 415, 510, 390]
 
     private func hill(_ i: Int, _ x: Double, _ layout: Layout) -> Double {
         var top = Self.hills[i] * layout.size.height
@@ -176,10 +179,12 @@ final class TownScene {
         var windows = 0
         for i in 0 ... 3 {
             context.fill(land(layout.size) { self.hill(i, $0, layout) }, with: .color(palette.hills[i].color))
-            // Wide screens get more town, not a stretched one.
-            for left in stride(from: 0, to: layout.size.width, by: 390) {
+            // Wide screens get more town, not a stretched one. Each hill repeats at its own
+            // distance, and every other time in mirror image, so it never looks copied.
+            for (n, left) in stride(from: 0, to: layout.size.width, by: Self.distance[i]).enumerated() {
                 for home in Self.town where home.hill == i {
-                    let x = left + home.x
+                    let x = left + (n % 2 == 0 ? home.x : 390 - home.x)
+                    if hidesMoon(home, x, layout) { continue }
                     var place = context
                     place.translateBy(x: x, y: hill(i, x, layout) + 5)
                     place.scaleBy(x: home.size, y: home.size)
@@ -187,6 +192,14 @@ final class TownScene {
                 }
             }
         }
+    }
+
+    /// Ignores the ripple, so a home never comes and goes.
+    private func hidesMoon(_ home: Home, _ x: Double, _ layout: Layout) -> Bool {
+        let i = home.hill
+        let hill = Self.hills[i] * layout.size.height - sin(x * Self.wave[i] + Self.phase[i]) * Self.swell[i]
+        let roof = hill - 10 - 50 * home.size
+        return abs(x - layout.moon.x) < Self.moonRadius + 34 * home.size && roof < layout.moon.y + Self.moonRadius + 6
     }
 
     private func drawHome(_ context: GraphicsContext, _ home: Home, _ palette: Palette, windows: inout Int) {
@@ -215,13 +228,6 @@ final class TownScene {
             window(-20, -12, 11, 9)
             window(-4, -13, 11, 9)
             window(12, -15, 9, 9)
-        case .tower:
-            context.fill(box(-13, -60, 26, 64), with: wall)
-            context.fill(polygon([(-17, -58), (17, -68), (17, -58)]), with: roof)
-            for floor in 0 ... 2 {
-                window(-8, -52 + Double(floor) * 15, 6, 8)
-                window(2, -52 + Double(floor) * 15, 6, 8)
-            }
         case .tree:
             context.fill(box(-1.5, -10, 3, 14), with: .color(palette.tree.color))
             let leaves = Path(ellipseIn: CGRect(x: -10, y: -46, width: 20, height: 40))
@@ -240,7 +246,7 @@ final class TownScene {
         }
     }
 
-    private enum Kind { case cabin, ranch, tower, tree }
+    private enum Kind { case cabin, ranch, tree }
 
     private struct Home {
         let hill: Int
@@ -257,11 +263,10 @@ final class TownScene {
     }
 
     private static let town = [
-        Home(0, 52, .tower, 0.62), Home(0, 88, .ranch, 0.6), Home(0, 118, .tree, 0.6),
-        Home(0, 200, .cabin, 0.62), Home(0, 352, .tree, 0.7),
-        Home(1, 34, .tree, 0.95), Home(1, 150, .cabin, 0.9), Home(1, 238, .tower, 0.9),
-        Home(1, 287, .ranch, 0.9), Home(1, 334, .tree, 0.9),
-        Home(2, 74, .ranch, 1.25), Home(2, 128, .tree, 1.2), Home(2, 222, .tree, 1),
+        Home(0, 72, .ranch, 0.6), Home(0, 200, .cabin, 0.62), Home(0, 352, .tree, 0.7),
+        Home(1, 34, .tree, 0.95), Home(1, 176, .cabin, 0.9),
+        Home(1, 252, .ranch, 0.9), Home(1, 299, .tree, 0.9),
+        Home(2, 74, .ranch, 1.25), Home(2, 128, .tree, 1.2),
         Home(2, 312, .cabin, 1.25), Home(2, 358, .tree, 1.25),
     ]
 }

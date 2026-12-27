@@ -25,6 +25,8 @@ public struct Palette: Equatable {
     public var wall, roof, tree, window, moon, accent: RGB
     /// Text on the sky.
     public var ink: RGB
+    /// The title once the town is asleep: still there, but the moon outshines it.
+    public var quietInk: RGB { ink.mix(hills[0], 0.62) }
     /// Text on the nearest hill.
     public static let cream: RGB = 0xF5E3BE
 

@@ -12,6 +12,11 @@ struct ContentView: View {
     @State private var scene = TownScene()
     @State private var isAsleep = false
     @State private var touches = 0
+    /// The title goes quiet as the windows go dark, and then the launch line has had its moment.
+    @State private var isQuiet = false
+    @State private var isPhraseDone = false
+    @State private var wakes = 0
+    @State private var isHinting = false
     @State private var controlsTop = CGFloat.infinity
 
     /// With no touch for this long while playing, the screen dims itself.
@@ -30,7 +35,8 @@ struct ContentView: View {
             ZStack(alignment: .topLeading) {
                 picture(frame)
                 words(frame)
-                    .opacity(veil)
+                    // If a call or a fault stops the noise, say so even on a sleeping screen.
+                    .opacity(max(veil, player.isWaiting ? 0.6 : 0))
                 playButton(frame)
                 controls(frame)
                     .opacity(veil)
@@ -38,7 +44,10 @@ struct ContentView: View {
                     // The first touch only wakes the screen.
                     Color.clear
                         .contentShape(Rectangle())
-                        .gesture(DragGesture(minimumDistance: 0).onEnded { _ in touches += 1 })
+                        .gesture(DragGesture(minimumDistance: 0).onEnded { _ in
+                            touches += 1
+                            wakes += 1
+                        })
                         .accessibilityHidden(true)
                 }
             }
@@ -50,8 +59,32 @@ struct ContentView: View {
         .animation(isStill ? nil : .easeOut(duration: 2), value: isActive)
         .animation(isStill ? nil : .easeOut(duration: 2), value: light.isDark)
         .animation(isStill ? nil : .easeOut(duration: 2), value: isAsleep)
+        .animation(isStill ? nil : .easeOut(duration: 2), value: player.isWaiting)
         .preferredColorScheme(isActive || light.isDark ? .dark : .light)
         .persistentSystemOverlays(isAsleep ? .hidden : .automatic)
+        .statusBarHidden(isAsleep)
+        .task(id: player.isPlaying) {
+            withAnimation(isStill ? nil : .easeOut(duration: 2)) {
+                isQuiet = false
+                isPhraseDone = false
+            }
+            guard player.isPlaying else { return }
+            // In step with the windows, which take about 12 seconds.
+            try? await Task.sleep(for: .seconds(2))
+            if Task.isCancelled { return }
+            withAnimation(isStill ? nil : .linear(duration: 10)) { isQuiet = true }
+            try? await Task.sleep(for: .seconds(10))
+            if Task.isCancelled { return }
+            withAnimation(isStill ? nil : .easeOut(duration: 1)) { isPhraseDone = true }
+        }
+        .task(id: Return(wakes: wakes, isOpen: scenePhase == .active)) {
+            // How to stop is worth saying after a wake-up, and only then.
+            guard scenePhase == .active else { return }
+            isHinting = true
+            try? await Task.sleep(for: .seconds(6))
+            if Task.isCancelled { return }
+            withAnimation(isStill ? nil : .easeOut(duration: 1)) { isHinting = false }
+        }
         .task(id: Wakefulness(
             isActive: isActive, isOpen: scenePhase == .active, tone: player.tone,
             matchesRoom: player.matchesRoom, touches: touches, hasAssistant: isVoiceOverOn || isSwitchControlOn
@@ -73,7 +106,12 @@ struct ContentView: View {
         var hasAssistant: Bool
     }
 
-    private var veil: Double { isAsleep ? 0.28 : light.isDark ? 0.9 : 1 }
+    private struct Return: Equatable {
+        var wakes: Int
+        var isOpen: Bool
+    }
+
+    private var veil: Double { isAsleep ? 0 : light.isDark ? 0.9 : 1 }
 
     private func picture(_ frame: Frame) -> some View {
         let input = TownScene.Input(
@@ -83,7 +121,9 @@ struct ContentView: View {
         var layout = frame.layout
         layout.controlsTop = controlsTop / frame.unit
         // Thirty frames a second is plenty for something this slow, and saves battery.
-        return TimelineView(.animation(minimumInterval: isStill ? 0.25 : 1 / 30, paused: scenePhase == .background)) { timeline in
+        // Fewer once nobody is looking, since that lasts all night.
+        let interval = isStill ? 0.25 : isAsleep ? 1.0 / 20 : 1.0 / 30
+        return TimelineView(.animation(minimumInterval: interval, paused: scenePhase == .background)) { timeline in
             Canvas { [scene, player] context, _ in
                 scene.step(to: timeline.date, input, sound: player.sound)
                 scene.draw(context, unit: frame.unit, layout: layout)
@@ -108,18 +148,28 @@ struct ContentView: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Brown Town")
             .accessibilityAddTraits(.isHeader)
+            .foregroundStyle((isQuiet ? palette.quietInk : palette.ink).color)
 
-            Text(player.errorMessage ?? player.phrase)
-                .font(.custom("Jost-Regular", fixedSize: frame.phrase))
-                .lineSpacing(-1)
-                .frame(width: frame.u(frame.isWide ? 480 : 290), alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .contentTransition(.identity)
-                .offset(y: frame.phraseTop)
+            let isPhraseShown = !player.isPlaying || !isPhraseDone || isVoiceOverOn
+            line(player.errorMessage ?? player.phrase, frame)
+                .opacity(isPhraseShown ? 1 : 0)
                 .accessibilityIdentifier("phrase")
+            line("Tap the moon to stop.", frame)
+                .opacity(!isPhraseShown && isHinting ? 1 : 0)
+                .accessibilityIdentifier("hint")
         }
         .foregroundStyle(palette.ink.color)
         .padding(.leading, frame.left)
+    }
+
+    private func line(_ text: String, _ frame: Frame) -> some View {
+        Text(text)
+            .font(.custom("Jost-Regular", fixedSize: frame.phrase))
+            .lineSpacing(-1)
+            .frame(width: frame.u(frame.isWide ? 480 : 334), alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .contentTransition(.identity)
+            .offset(y: frame.phraseTop)
     }
 
     private func playButton(_ frame: Frame) -> some View {
@@ -142,7 +192,7 @@ struct ContentView: View {
         return arrangement {
             ToneSlider(tone: $player.tone, frame: frame, accent: palette.accent.color)
                 .frame(maxWidth: .infinity)
-            RoomSwitch(player: player, frame: frame)
+            RoomSwitch(player: player, frame: frame, knob: palette.hills[3].color)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .foregroundStyle(Palette.cream.color)
@@ -181,17 +231,17 @@ private struct Frame {
         titleTop = max(insets.top / unit + 26, isWide ? 56 : 90)
 
         let units = CGSize(width: full.width / unit, height: full.height / unit)
-        phrase = 18 * max(unit, 0.85) * min(self.textSize, 1.2)
+        phrase = 20 * max(unit, 0.85) * min(self.textSize, 1.1)
         let titleBottom = titleTop + (isWide ? 68 * 0.669 : 84 * (0.669 + 0.88))
         phraseTop = (titleBottom + 18) * unit
         // Leaves room for three lines above the moon. On a short phone it sits lower, by the hills.
         let phraseBottom = (phraseTop + 3.2 * 1.3 * phrase) / unit
         layout = TownScene.Layout(
             size: units,
-            text: CGRect(x: 0, y: titleTop - 16, width: isWide ? 560 : 350, height: isWide ? 120 : 230),
+            text: CGRect(x: 0, y: titleTop - 16, width: isWide ? 560 : 350, height: isWide ? 120 : phraseBottom - titleTop + 16),
             moon: isWide
                 ? CGPoint(x: units.width - right / unit - 122, y: units.height * 0.3)
-                : CGPoint(x: units.width - 100, y: max(units.height * 0.424, phraseBottom + 4 + TownScene.moonRadius)),
+                : CGPoint(x: units.width - 100, y: max(units.height * 0.436, phraseBottom + 4 + TownScene.moonRadius)),
             controlsTop: .infinity
         )
     }
@@ -257,6 +307,7 @@ private struct ToneSlider: View {
 private struct RoomSwitch: View {
     @ObservedObject var player: Player
     let frame: Frame
+    let knob: Color
 
     var body: some View {
         let isOn = Binding(get: { player.matchesRoom }, set: { player.setMatchesRoom($0) })
@@ -265,7 +316,7 @@ private struct RoomSwitch: View {
                 HStack {
                     Text("Match the room")
                     Spacer()
-                    Text(player.matchesRoom ? "On" : "Off")
+                    DrawnSwitch(isOn: player.matchesRoom, knob: knob, unit: frame.unit)
                 }
                 .font(frame.font(18, medium: true))
                 .frame(minHeight: max(frame.u(40), 44))
@@ -274,17 +325,39 @@ private struct RoomSwitch: View {
             .buttonStyle(.plain)
             .accessibilityRepresentation {
                 Toggle("Match the room", isOn: isOn)
+                    .accessibilityHint(player.roomStatus.isEmpty ? Player.roomExplained : "")
                     .accessibilityIdentifier("roomToggle")
             }
-            // Always two lines tall, so nothing jumps when the words change.
+            // Keeps its line when empty, so nothing jumps when the words change.
             Text(player.roomStatus)
                 .font(frame.font(15))
                 .opacity(0.85)
                 .contentTransition(.identity)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(minHeight: 44 * frame.textUnit * min(frame.textSize, 1.35), alignment: .topLeading)
+                .frame(minHeight: (player.knowsRoom ? 22 : 44) * frame.textUnit * min(frame.textSize, 1.35), alignment: .topLeading)
                 .accessibilityIdentifier("roomStatus")
         }
+    }
+}
+
+/// Matches the slider: a cream line and a round thumb.
+private struct DrawnSwitch: View {
+    let isOn: Bool
+    let knob: Color
+    let unit: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var isStill
+
+    var body: some View {
+        ZStack(alignment: isOn ? .trailing : .leading) {
+            Capsule().fill(Palette.cream.color).opacity(isOn ? 1 : 0)
+            Capsule().strokeBorder(Palette.cream.color, lineWidth: 2 * unit)
+            Circle()
+                .fill(isOn ? knob : Palette.cream.color)
+                .frame(width: 16 * unit, height: 16 * unit)
+                .padding(.horizontal, 5 * unit)
+        }
+        .frame(width: 46 * unit, height: 26 * unit)
+        .animation(isStill ? nil : .easeOut(duration: 0.22), value: isOn)
     }
 }
 
