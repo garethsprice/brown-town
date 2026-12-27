@@ -37,9 +37,12 @@ struct ContentView: View {
                 words(frame)
                     // If a call or a fault stops the noise, say so even on a sleeping screen.
                     .opacity(max(veil, player.isWaiting ? 0.6 : 0))
+                    // Fading out isn't enough to hide words from VoiceOver and Voice Control.
+                    .accessibilityHidden(isAsleep && !player.isWaiting)
                 playButton(frame)
                 controls(frame)
                     .opacity(veil)
+                    .accessibilityHidden(isAsleep)
                 if isAsleep {
                     // The first touch only wakes the screen.
                     Color.clear
@@ -153,9 +156,12 @@ struct ContentView: View {
             let isPhraseShown = !player.isPlaying || !isPhraseDone || isVoiceOverOn
             line(player.errorMessage ?? player.phrase, frame)
                 .opacity(isPhraseShown ? 1 : 0)
+                .accessibilityHidden(!isPhraseShown)
                 .accessibilityIdentifier("phrase")
+            let isHintShown = !isPhraseShown && isHinting
             line("Tap the moon to stop.", frame)
-                .opacity(!isPhraseShown && isHinting ? 1 : 0)
+                .opacity(isHintShown ? 1 : 0)
+                .accessibilityHidden(!isHintShown)
                 .accessibilityIdentifier("hint")
         }
         .foregroundStyle(palette.ink.color)
