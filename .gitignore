@@ -1,2 +1,6 @@
 skill.json
 node_modules/
+.build/
+DerivedData/
+xcuserdata/
+*.xcresult
