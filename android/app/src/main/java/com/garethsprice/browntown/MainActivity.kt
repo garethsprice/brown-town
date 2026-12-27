@@ -3,9 +3,11 @@ package com.garethsprice.browntown
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.graphics.Color.TRANSPARENT
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -13,6 +15,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -24,19 +28,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -64,16 +71,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -92,10 +99,12 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.delay
+import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 private val Shrikhand = FontFamily(Font(R.font.shrikhand))
 
@@ -107,13 +116,50 @@ private val Jost = FontFamily(jost(400), jost(500))
 /** With no touch for this long while playing, the screen dims itself. */
 private const val SLEEPY_AFTER_MS = 15_000L
 
+/** Whether the screen has dimmed itself, and what has happened to stop it. */
+private class Wakefulness {
+    var isAsleep by mutableStateOf(false)
+    var touches by mutableIntStateOf(0)
+        private set
+    var wakes by mutableIntStateOf(0)
+        private set
+
+    /** True if this is what woke it, in which case it should do nothing else. */
+    fun touch(): Boolean {
+        val wasAsleep = isAsleep
+        isAsleep = false
+        touches++
+        if (wasAsleep) wakes++
+        return wasAsleep
+    }
+}
+
 class MainActivity : ComponentActivity() {
+    private val wakefulness = Wakefulness()
+    private var isWakingKey = false
+
+    // Here rather than in the screen, which only hears keys once something has focus.
+    @SuppressLint("RestrictedApi") // Activity makes this public; only the library's copy is marked.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (wakefulness.touch()) isWakingKey = true
+        // All of that press, however long it's held. Volume, Back and so on still do their job.
+        val isSwallowed = isWakingKey && !event.isSystem
+        if (event.action == KeyEvent.ACTION_UP) isWakingKey = false
+        return isSwallowed || super.dispatchKeyEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(TRANSPARENT), SystemBarStyle.dark(TRANSPARENT))
         super.onCreate(savedInstanceState)
         Player.load(this)
         setContent {
-            Screen { isDay -> WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = isDay }
+            Screen(wakefulness) { isDay, isAsleep ->
+                with(WindowCompat.getInsetsController(window, window.decorView)) {
+                    isAppearanceLightStatusBars = isDay
+                    // Only the status bar. Hiding the navigation bar makes Android show a bright notice.
+                    if (isAsleep) hide(WindowInsetsCompat.Type.statusBars()) else show(WindowInsetsCompat.Type.statusBars())
+                }
+            }
         }
     }
 }
@@ -151,29 +197,42 @@ private class Units(val dp: Float, private val textScale: Float, private val den
     fun text(units: Number) = title(units.toFloat() * textUnit * textScale)
 
     /** The phrase has the moon below it, so it can't grow as much. */
-    fun phrase(units: Number) = title(units.toFloat() * textUnit * min(textScale, 1.35f))
+    fun phrase(units: Number) = title(phraseUnits(units))
+
+    fun phraseUnits(units: Number) = (units.toFloat() * textUnit * min(textScale, 1.1f))
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Screen(onDaylight: (Boolean) -> Unit) {
+private fun Screen(wakefulness: Wakefulness, onLight: (isDay: Boolean, isAsleep: Boolean) -> Unit) {
     val state by Player.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val isActive = state.isPlaying || state.isWaiting
 
-    var isAsleep by remember { mutableStateOf(false) }
-    var touches by remember { mutableIntStateOf(0) }
-    LifecycleStartEffect(Unit) {
-        touches++ // Coming back to the app counts as a touch.
-        onStopOrDispose { }
-    }
+    val isAsleep = wakefulness.isAsleep
     val accessibility = remember { context.getSystemService(AccessibilityManager::class.java) }
-    LaunchedEffect(isActive, state.matchesRoom, touches) {
-        isAsleep = false
+    LifecycleStartEffect(Unit) {
+        wakefulness.touch() // Coming back to the app counts as a touch.
+        // So does turning on TalkBack, which has to bring the words back.
+        val onChange = AccessibilityManager.TouchExplorationStateChangeListener { wakefulness.touch() }
+        accessibility.addTouchExplorationStateChangeListener(onChange)
+        onStopOrDispose { accessibility.removeTouchExplorationStateChangeListener(onChange) }
+    }
+    LaunchedEffect(isActive, state.matchesRoom, wakefulness.touches) {
+        wakefulness.isAsleep = false
         // TalkBack and Switch Access don't send touches, so they couldn't brighten it again.
         if (isActive && !accessibility.isOperatingTheScreen()) {
             delay(SLEEPY_AFTER_MS)
-            isAsleep = true
+            wakefulness.isAsleep = true
         }
+    }
+
+    // How to stop is worth saying after a wake-up, and only then.
+    var isHinting by remember { mutableStateOf(false) }
+    LaunchedEffect(wakefulness.wakes) {
+        isHinting = true
+        delay(6_000)
+        isHinting = false
     }
 
     val isRoomDark = rememberIsRoomDark()
@@ -190,41 +249,42 @@ private fun Screen(onDaylight: (Boolean) -> Unit) {
     var night by remember { mutableFloatStateOf(if (isActive) 1f else 0f) }
     var tone by remember { mutableFloatStateOf(state.tone) }
     var dusk by remember { mutableFloatStateOf(1f) }
+    var quiet by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         var last = 0L
-        while (true) withFrameNanos { now ->
-            // Thirty frames a second is plenty for something this slow, and saves battery.
-            if (now - last < if (input.isStill) 200_000_000 else 30_000_000) return@withFrameNanos
-            scene.step(if (last == 0L) 0f else min(0.1f, (now - last) / 1e9f), input)
-            last = now
-            night = scene.night
-            tone = scene.tone
-            dusk = scene.dusk
-            frame++
+        while (true) {
+            // All night long, so fewer frames once nobody is looking.
+            if (wakefulness.isAsleep) delay(40)
+            withFrameNanos { now ->
+                // Thirty frames a second is plenty for something this slow, and saves battery.
+                if (now - last < if (input.isStill) 200_000_000 else 30_000_000) return@withFrameNanos
+                scene.step(if (last == 0L) 0f else min(if (input.isStill) 1f else 0.1f, (now - last) / 1e9f), input)
+                last = now
+                night = scene.night
+                tone = scene.tone
+                dusk = scene.dusk
+                quiet = scene.quiet
+                frame++
+            }
         }
     }
     val isDay = night < 0.5f && dusk < 0.5f
-    LaunchedEffect(isDay) { onDaylight(isDay) }
+    LaunchedEffect(isDay, isAsleep) { onLight(isDay, isAsleep) }
 
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .onPreviewKeyEvent {
-                touches++
-                false
-            }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     // Any touch wakes the screen. The one that wakes it does nothing else.
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    val wasAsleep = isAsleep
+                    val wasAsleep = wakefulness.touch()
                     if (wasAsleep) down.consume()
-                    touches++
                     do {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         if (wasAsleep) event.changes.forEach { it.consume() }
                     } while (event.changes.any { it.pressed })
-                    touches++
+                    wakefulness.touch()
                 }
             },
     ) {
@@ -234,14 +294,18 @@ private fun Screen(onDaylight: (Boolean) -> Unit) {
         val u = Units(unit, fontScale.coerceIn(0.85f, 2f), LocalDensity.current)
         val width = maxWidth.value / unit
         val height = maxHeight.value / unit
-        val insets = WindowInsets.safeDrawing.asPaddingValues()
+        // Hiding the status bar mustn't move anything.
+        val insets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout).asPaddingValues()
         val top = max(insets.calculateTopPadding() + u(18), u(if (isWide) 24 else 58))
         val bottom = insets.calculateBottomPadding() + u(if (isWide) 8 else 22)
         val direction = LocalLayoutDirection.current
         val left = max(insets.calculateLeftPadding(direction) + u(8), u(28))
         val right = max(insets.calculateRightPadding(direction) + u(8), u(28))
         val textTop = top.value / unit
-        val moon = if (isWide) Offset(width - right.value / unit - 122, height * 0.3f) else Offset(width - 100, height * 0.424f)
+        // Room for the longest launch line, which takes three.
+        var phraseTop by remember { mutableFloatStateOf(0f) }
+        val phraseBottom = phraseTop / (unit * LocalDensity.current.density) + 3 * 1.26f * u.phraseUnits(20)
+        val moon = if (isWide) Offset(width - right.value / unit - 122, height * 0.3f) else Offset(width - 100, max(height * 0.436f, phraseBottom + 50))
         val density = LocalDensity.current.density
         var controlsTop by remember { mutableFloatStateOf(Float.MAX_VALUE) }
         val layout = TownScene.Layout(
@@ -257,15 +321,17 @@ private fun Screen(onDaylight: (Boolean) -> Unit) {
             scene.draw(this, unit * density, layout)
         }
 
-        val veil by animateFloatAsState(if (isAsleep) 0.28f else if (isRoomDark) 0.8f else 1f, tween(2_000), label = "veil")
+        val veil by animateFloatAsState(if (isAsleep) 0f else if (isRoomDark) 0.8f else 1f, tween(2_000), label = "veil")
+        // If a call or a fault stops the noise, say so even on a sleeping screen.
+        val pause by animateFloatAsState(if (state.isWaiting) 0.6f else 0f, tween(2_000), label = "pause")
         Column(
-            Modifier.absolutePadding(left = left, right = right, top = top).graphicsLayer { alpha = veil },
+            Modifier.absolutePadding(left = left, right = right, top = top).graphicsLayer { alpha = max(veil, pause) },
             Arrangement.spacedBy(u(if (isWide) 6 else 16)),
         ) {
             Text(
                 if (isWide) "Brown Town" else "Brown\nTown",
                 Modifier.semantics { heading() },
-                color = palette.ink,
+                color = lerp(palette.ink, palette.quietInk, quiet),
                 style = TextStyle(
                     fontFamily = Shrikhand, fontSize = u.title(if (isWide) 68 else 84), lineHeight = 0.88.em,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -273,15 +339,25 @@ private fun Screen(onDaylight: (Boolean) -> Unit) {
                     letterSpacing = (-0.018).em,
                 ),
             )
-            Text(
-                state.phrase,
+            val line = when {
+                !state.isPlaying -> state.phrase
+                quiet > 0.99f -> if (isHinting) "Tap the moon to stop." else ""
+                else -> state.phrase
+            }
+            Crossfade(
+                line,
                 // Closes up the space the display face leaves below its letters.
-                Modifier.offset(y = u(if (isWide) -16 else -34)).widthIn(max = u(if (isWide) 480 else 290)),
-                color = palette.ink,
-                style = TextStyle(
-                    fontFamily = Jost, fontSize = u.phrase(18), lineHeight = 1.28.em, lineBreak = LineBreak.Heading,
-                ),
-            )
+                Modifier.offset(y = u(if (isWide) -16 else -34)).widthIn(max = u(if (isWide) 480 else 334))
+                    .onGloballyPositioned { phraseTop = it.positionInRoot().y },
+                tween(900), label = "phrase",
+            ) {
+                Text(
+                    it, color = palette.ink,
+                    style = TextStyle(
+                        fontFamily = Jost, fontSize = u.phrase(20), lineHeight = 1.26.em, lineBreak = LineBreak.Heading,
+                    ),
+                )
+            }
         }
 
         Box(
@@ -295,7 +371,7 @@ private fun Screen(onDaylight: (Boolean) -> Unit) {
         )
 
         val setTone = { tone: Float ->
-            touches++ // A slow drag, or a switch or keyboard, keeps the screen awake too.
+            wakefulness.touch() // A slow drag, or a switch or keyboard, keeps the screen awake too.
             Player.setTone(context, tone)
         }
         val controls = Modifier.align(Alignment.BottomStart).fillMaxWidth()
@@ -374,12 +450,34 @@ private fun RoomSwitch(u: Units, state: PlayerState, palette: Palette, modifier:
         if (on && !allowed) askForMicrophone.launch(Manifest.permission.RECORD_AUDIO) else Player.setMatchesRoom(context, on)
     }
 
-    Column(modifier.focusRing(Cream, corner = 12.dp, outset = 6.dp).toggleable(state.matchesRoom, role = Role.Switch, onValueChange = ::set)) {
+    Column(modifier.focusRing(Cream, corner = 12.dp, outset = 6.dp).toggleable(state.matchesRoom, role = Role.Switch, onValueChange = ::set)
+        .semantics { if (state.roomStatus.isEmpty()) contentDescription = "Match the room. $ROOM_EXPLAINED" }) {
         Row(Modifier.fillMaxWidth().heightIn(min = maxOf(u(40), 44.dp)), verticalAlignment = Alignment.CenterVertically) {
             Label(u, "Match the room", Modifier.weight(1f), weight = 500)
-            Label(u, if (state.matchesRoom) "On" else "Off", Modifier.clearAndSetSemantics { }, weight = 500)
+            DrawnSwitch(u, state.matchesRoom, palette)
         }
-        // Always two lines tall, so nothing jumps when the words change.
-        Label(u, state.roomStatus, Modifier.heightIn(min = u(39)).graphicsLayer { alpha = 0.85f }, size = 15)
+        // Keeps its line when empty, so nothing jumps when the words change.
+        Label(u, state.roomStatus, Modifier.animateContentSize().graphicsLayer { alpha = 0.85f }, size = 15)
     }
+}
+
+/** Matches the slider: a cream line and a round thumb. */
+@Composable
+private fun DrawnSwitch(u: Units, isOn: Boolean, palette: Palette) {
+    val on by animateFloatAsState(if (isOn) 1f else 0f, tween(220), label = "switch")
+    Box(
+        Modifier.size(u(46), u(26)).drawBehind {
+            val line = u(2).toPx()
+            val inset = Offset(line / 2, line / 2)
+            val track = Size(size.width - line, size.height - line)
+            val corner = CornerRadius(track.height / 2)
+            drawRoundRect(Cream, inset, track, corner, alpha = on)
+            drawRoundRect(Cream, inset, track, corner, Stroke(line))
+            val end = size.height / 2
+            drawCircle(
+                lerp(Cream, palette.hills[3], on), u(8).toPx(),
+                Offset(end + (size.width - 2 * end) * on, end),
+            )
+        },
+    )
 }

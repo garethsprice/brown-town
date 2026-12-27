@@ -3,12 +3,13 @@ package com.garethsprice.browntown
 import android.graphics.Paint
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
@@ -42,6 +43,10 @@ class TownScene {
     private var static = 0f
     private var time = 0f
     private var playedFor = 0f
+
+    /** 0 when play is pressed, 1 when the last window has gone dark. */
+    var quiet = 0f
+        private set
     private var isNew = true
 
     class Input(
@@ -62,7 +67,10 @@ class TownScene {
             static = if (input.isPlaying) 1f else 0f
             tone = input.tone
             dusk = if (input.isRoomDark) 1f else 0f
-            if (input.isPlaying) playedFor = 60f
+            if (input.isPlaying) {
+                playedFor = 60f
+                quiet = 1f
+            }
             isNew = false
         }
         fun ease(from: Float, to: Float, speed: Float) =
@@ -75,7 +83,9 @@ class TownScene {
         dusk = ease(dusk, if (input.isRoomDark) 1f else 0f, 1.5f)
         loudness = ease(loudness, input.loudness, if (input.loudness > loudness) 3f else 0.7f)
         static = ease(static, if (input.isPlaying && playedFor > 1.5f) 1f else 0f, 0.7f)
-        listen(seconds, input)
+        quiet = ease(quiet, night * ((playedFor - 2) / 10).coerceIn(0f, 1f), 3f)
+        // Slower when asleep, so what's left of the sky barely moves.
+        listen(seconds * (1 - 0.5f * dim), input)
     }
 
     // The sky
@@ -154,10 +164,12 @@ class TownScene {
         if (dark == 0f) return
         counts.fill(0)
         for (grain in grains) {
+            // The dark side of the moon is solid.
+            if (hypot(grain.x - layout.moon.x, grain.y - layout.moon.y) < MOON_RADIUS + 2) continue
             val overText = grain.x < layout.textRight && grain.y > layout.textTop && grain.y < layout.textBottom
             val star = if (grain.isStar && !overText) 0.55f + 0.3f * sin(time * 0.8f + grain.phase) else 0f
-            val noise = grain.level * grain.level * 1.7f * (1 + 0.3f * loudness) * if (overText) 0.22f else 1f
-            val alpha = dark * (star * (1 - static) + max(noise, star * 0.8f) * static)
+            val noise = grain.level * grain.level * 1.7f * (1 + 0.6f * loudness) * if (overText) 0.22f else 1f
+            val alpha = dark * (1 - 0.45f * dim) * (star * (1 - static) + max(noise, star * 0.8f) * static)
             if (alpha < 0.03f) continue
             val brightness = min(BRIGHTNESSES - 1, (alpha * BRIGHTNESSES).toInt())
             val size = min(SIZES - 1, ((grain.size - 0.6f) / 1.3f * SIZES).toInt())
@@ -173,7 +185,7 @@ class TownScene {
         for (batch in counts.indices) {
             if (counts[batch] == 0) continue
             dots.alpha = ((batch / SIZES + 0.5f) / BRIGHTNESSES * 255).toInt()
-            dots.strokeWidth = 2 * (0.75f + batch % SIZES * 0.36f) * (1 + 0.35f * loudness)
+            dots.strokeWidth = 2 * (0.75f + batch % SIZES * 0.36f)
             canvas.drawPoints(batches[batch], 0, counts[batch], dots)
         }
     }
@@ -190,6 +202,7 @@ class TownScene {
     )
 
     private val path = Path()
+    private val shadow = Path()
 
     fun draw(scope: DrawScope, unit: Float, layout: Layout) = with(scope) {
         if (layout.width != skyWidth || layout.height != skyHeight) scatter(layout.width, layout.height)
@@ -198,10 +211,10 @@ class TownScene {
             val w = layout.width
             val h = layout.height
             drawRect(palette.sky[0], size = Size(w, h))
-            for (i in 1..3) {
-                val top = SKY_LINES[i] * h
-                land(w, h, palette.sky[i]) { x -> top + sin(x * 0.012f + i * 2 + time * 0.12f) * 7 }
-            }
+            // The words sit wholly in the top band.
+            val line = max(0.4f * h, layout.textBottom + 8)
+            land(w, h, lerp(palette.sky[1], palette.sky[2], 0.5f)) { x -> line + sin(x * 0.012f + 2 + time * 0.12f) * 7 }
+            land(w, h, palette.sky[3]) { x -> line + 0.085f * h + sin(x * 0.012f + 4 + time * 0.12f) * 7 }
             drawSky(palette, layout)
             drawMoon(palette, layout.moon)
             drawTown(palette, layout)
@@ -224,18 +237,15 @@ class TownScene {
 
     /** The sun you tap becomes the moon. */
     private fun DrawScope.drawMoon(palette: Palette, at: Offset) {
-        drawCircle(palette.moon, MOON_RADIUS, at)
+        path.rewind()
+        path.addOval(Rect(at, MOON_RADIUS))
         if (night > 0.01f) {
-            path.rewind()
-            path.addOval(androidx.compose.ui.geometry.Rect(at, MOON_RADIUS + 1))
-            clipPath(path) {
-                // The shadow slides in from the left.
-                drawCircle(
-                    lerp(palette.moon, palette.sky[1], min(1f, night * 1.6f)), MOON_RADIUS - 3,
-                    at + Offset(-20 - (1 - night) * 80, -10f),
-                )
-            }
+            // A bite slides in from the left, and the sky shows through it.
+            shadow.rewind()
+            shadow.addOval(Rect(at + Offset(-20 - (1 - night) * 80, -10f), MOON_RADIUS - 3))
+            path.op(path, shadow, PathOperation.Difference)
         }
+        drawPath(path, palette.moon)
         val fade = 1 - night * 2
         if (fade > 0) {
             path.rewind()
@@ -260,21 +270,32 @@ class TownScene {
         var windows = 0
         for (i in 0..3) {
             land(w, layout.height, palette.hills[i]) { x -> hill(i, x, layout) }
-            // Wide screens get more town, not a stretched one.
+            // Wide screens get more town, not a stretched one. Each hill repeats at its own
+            // distance, and every other time in mirror image, so it never looks copied.
             var left = 0f
+            var isMirrored = false
             while (left < w) {
                 for (home in TOWN) {
                     if (home.hill != i) continue
-                    val x = left + home.x
+                    val x = left + if (isMirrored) 390 - home.x else home.x
+                    if (hidesMoon(home, x, layout)) continue
                     translate(x, hill(i, x, layout) + 5) {
                         scale(home.size, home.size, Offset.Zero) {
                             drawHome(home.kind, palette, i) { windows++ }
                         }
                     }
                 }
-                left += 390
+                left += REPEAT[i]
+                isMirrored = !isMirrored
             }
         }
+    }
+
+    /** Ignores the ripple, so a home never comes and goes. */
+    private fun hidesMoon(home: Home, x: Float, layout: Layout): Boolean {
+        val i = home.hill
+        val roof = HILLS[i] * layout.height - sin(x * WAVE[i] + PHASE[i]) * SWELL[i] - 10 - 50 * home.size
+        return abs(x - layout.moon.x) < MOON_RADIUS + 34 * home.size && roof < layout.moon.y + MOON_RADIUS + 6
     }
 
     private fun DrawScope.drawHome(kind: Kind, palette: Palette, hill: Int, count: () -> Int) {
@@ -310,14 +331,6 @@ class TownScene {
                 window(-4f, -13f, 11f, 9f)
                 window(12f, -15f, 9f, 9f)
             }
-            Kind.TOWER -> {
-                box(wall, -13f, -60f, 26f, 64f)
-                shape(roof, -17f, -58f, 17f, -68f, 17f, -58f)
-                for (floor in 0..2) {
-                    window(-8f, -52f + floor * 15, 6f, 8f)
-                    window(2f, -52f + floor * 15, 6f, 8f)
-                }
-            }
             Kind.TREE -> {
                 drawRoundRect(palette.tree, Offset(-1.5f, -10f), Size(3f, 14f), CornerRadius(1f))
                 drawOval(palette.tree, Offset(-10f, -46f), Size(20f, 40f))
@@ -325,7 +338,7 @@ class TownScene {
         }
     }
 
-    private enum class Kind { CABIN, RANCH, TOWER, TREE }
+    private enum class Kind { CABIN, RANCH, TREE }
 
     private class Home(val hill: Int, val x: Float, val kind: Kind, val size: Float)
 
@@ -333,20 +346,19 @@ class TownScene {
         const val MOON_RADIUS = 46f
         private const val BRIGHTNESSES = 10
         private const val SIZES = 3
-        private val SKY_LINES = floatArrayOf(0f, 0.30f, 0.40f, 0.49f)
 
         // One entry for each hill, far to near.
         private val HILLS = floatArrayOf(0.535f, 0.60f, 0.668f, 0.735f)
         private val SWELL = floatArrayOf(26f, 22f, 16f, 12f)
         private val WAVE = floatArrayOf(0.011f, 0.013f, 0.012f, 0.012f)
         private val PHASE = floatArrayOf(0.4f, 2.6f, 4.6f, 1.2f)
+        private val REPEAT = floatArrayOf(465f, 415f, 510f, 390f)
 
         private val TOWN = listOf(
-            Home(0, 52f, Kind.TOWER, 0.62f), Home(0, 88f, Kind.RANCH, 0.6f), Home(0, 118f, Kind.TREE, 0.6f),
-            Home(0, 200f, Kind.CABIN, 0.62f), Home(0, 352f, Kind.TREE, 0.7f),
-            Home(1, 34f, Kind.TREE, 0.95f), Home(1, 150f, Kind.CABIN, 0.9f), Home(1, 238f, Kind.TOWER, 0.9f),
-            Home(1, 287f, Kind.RANCH, 0.9f), Home(1, 334f, Kind.TREE, 0.9f),
-            Home(2, 74f, Kind.RANCH, 1.25f), Home(2, 128f, Kind.TREE, 1.2f), Home(2, 222f, Kind.TREE, 1f),
+            Home(0, 72f, Kind.RANCH, 0.6f), Home(0, 200f, Kind.CABIN, 0.62f), Home(0, 352f, Kind.TREE, 0.7f),
+            Home(1, 34f, Kind.TREE, 0.95f), Home(1, 176f, Kind.CABIN, 0.9f),
+            Home(1, 252f, Kind.RANCH, 0.9f), Home(1, 299f, Kind.TREE, 0.9f),
+            Home(2, 74f, Kind.RANCH, 1.25f), Home(2, 128f, Kind.TREE, 1.2f),
             Home(2, 312f, Kind.CABIN, 1.25f), Home(2, 358f, Kind.TREE, 1.25f),
         )
     }

@@ -22,23 +22,27 @@ data class PlayerState(
     val isLearning: Boolean = true,
     val target: Float = RoomFollower.START_LEVEL,
     val notice: String? = null,
+    /** Whether Match the room has ever been on. After that it needs no explaining. */
+    val knowsRoom: Boolean = false,
 ) {
+    /** One short line, or nothing. */
     val roomStatus: String
         get() {
             val change = (target - RoomFollower.START_LEVEL).roundToInt()
             return when {
                 notice != null -> notice
-                !matchesRoom -> "Uses the microphone to play louder when the room gets louder."
-                !isListening -> "Starts listening when you press play. Nothing is recorded."
+                !matchesRoom -> if (knowsRoom) "" else ROOM_EXPLAINED
+                !isListening -> "Starts listening when you press play."
                 isLearning -> "Learning how your room sounds…"
-                change > 0 -> "The room got louder. Playing $change dB louder."
-                change < 0 -> "The room is quieter. Playing ${-change} dB softer."
-                else -> "Listening. Set your volume so it sounds right now."
+                change > 0 -> "Room got louder. Playing $change dB louder."
+                change < 0 -> "Room got quieter. Playing ${-change} dB softer."
+                else -> "Listening. Set your volume now."
             }
         }
 }
 
 const val READY = "Tap the sun to drift off."
+const val ROOM_EXPLAINED = "Uses the microphone to play louder when the room gets louder. Nothing is recorded."
 
 /** What the screen shows and asks for. [NoiseService] does the playing. */
 object Player {
@@ -55,6 +59,7 @@ object Player {
             it.copy(
                 tone = saved.getFloat("tone", Tone.STANDARD),
                 matchesRoom = saved.getBoolean("matchesRoom", false),
+                knowsRoom = saved.getBoolean("knowsRoom", saved.contains("matchesRoom")),
             )
         }
     }
@@ -71,8 +76,11 @@ object Player {
     }
 
     fun setMatchesRoom(context: Context, on: Boolean) {
-        update { it.copy(matchesRoom = on, notice = null) }
-        settings(context).edit { putBoolean("matchesRoom", on) }
+        update { it.copy(matchesRoom = on, notice = null, knowsRoom = true) }
+        settings(context).edit {
+            putBoolean("matchesRoom", on)
+            putBoolean("knowsRoom", true)
+        }
         if (state.value.isPlaying) play(context) // Starts again in the new mode.
     }
 

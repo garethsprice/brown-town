@@ -25,6 +25,9 @@ class Palette(
         lerp(ink, other.ink, t),
     )
 
+    /** The title once the town is asleep: still there, but the moon outshines it. */
+    val quietInk get() = lerp(ink, hills[0], 0.62f)
+
     companion object {
         /**
          * [tone] runs from deep chocolate to honey, and [night] from sunset to dark.
