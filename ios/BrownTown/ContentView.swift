@@ -17,7 +17,7 @@ struct ContentView: View {
     @State private var isPhraseDone = false
     @State private var wakes = 0
     @State private var isHinting = false
-    @State private var controlsTop = CGFloat.infinity
+    @State private var controlsTop = ControlsTop()
 
     /// With no touch for this long while playing, the screen dims itself.
     private static let sleepyAfter = 15.0
@@ -33,19 +33,22 @@ struct ContentView: View {
         GeometryReader { proxy in
             let frame = Frame(size: proxy.size, insets: proxy.safeAreaInsets, textSize: textSize)
             ZStack(alignment: .topLeading) {
-                picture(frame)
+                // Without an order, views on their way out can drop behind the picture.
+                picture(frame).zIndex(0)
                 // Faded things are removed, so assistive apps can't find what nobody can see.
                 // If a call or a fault stops the noise, say so even on a sleeping screen.
                 if !isAsleep || player.isWaiting {
                     words(frame)
                         .opacity(isAsleep ? 0.6 : veil)
                         .transition(.opacity)
+                        .zIndex(1)
                 }
-                playButton(frame)
+                playButton(frame).zIndex(2)
                 if !isAsleep {
                     controls(frame)
                         .opacity(veil)
                         .transition(.opacity)
+                        .zIndex(3)
                 }
                 if isAsleep {
                     // The first touch only wakes the screen.
@@ -56,6 +59,7 @@ struct ContentView: View {
                             wakes += 1
                         })
                         .accessibilityHidden(true)
+                        .zIndex(4)
                 }
             }
             .frame(width: frame.full.width, height: frame.full.height, alignment: .topLeading)
@@ -126,7 +130,8 @@ struct ContentView: View {
             tone: Double(player.tone), loudness: player.swell, isStill: isStill
         )
         var layout = frame.layout
-        layout.controlsTop = controlsTop / frame.unit
+        // Nothing measures the controls while they're gone, so the screen may have turned since.
+        if controlsTop.screen == frame.full { layout.controlsTop = controlsTop.y / frame.unit }
         // Thirty frames a second is plenty for something this slow, and saves battery.
         // Fewer once nobody is looking, since that lasts all night.
         let interval = isStill ? 0.25 : isAsleep ? 1.0 / 20 : 1.0 / 30
@@ -206,12 +211,20 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .foregroundStyle(Palette.cream.color)
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("screen")).minY } action: { controlsTop = $0 }
+        .onGeometryChange(for: ControlsTop.self) { [screen = frame.full] proxy in
+            ControlsTop(y: proxy.frame(in: .named("screen")).minY, screen: screen)
+        } action: { controlsTop = $0 }
         .padding(.leading, frame.left)
         .padding(.trailing, frame.right)
         .padding(.bottom, frame.bottom)
         .frame(width: frame.full.width, height: frame.full.height, alignment: .bottom)
     }
+}
+
+/// Where the controls start, and the size of the screen it was measured on.
+private struct ControlsTop: Equatable {
+    var y = CGFloat.infinity
+    var screen = CGSize.zero
 }
 
 /// Sizes in the scene's own units, so the type and the picture always fit each other.
